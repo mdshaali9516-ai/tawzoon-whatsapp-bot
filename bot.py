@@ -151,9 +151,10 @@ def handle_message(message, profile_name=""):
     print(f"Handle message type={message.get('type')}", flush=True)
     sender = str(message.get("from") or "")
     if not sender or already_seen(message.get("id")):
+        print("Duplicate/no sender — skip.", flush=True)
         return
     if HUMAN_PAUSED.get(sender, 0) > time.time():
-        print("Owner/human chat — bot silent.")
+        print("Owner/human chat — bot silent.", flush=True)
         return
     text = extract_text(message)
     is_image = message.get("type") == "image"
