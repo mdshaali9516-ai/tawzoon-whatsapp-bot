@@ -173,8 +173,8 @@ def handle_message(message, profile_name="", contact_wa_id=None):
     reply = build_reply(text, has_image=is_image, image_bytes=image_bytes,
                         image_mime=image_mime)
     intent = detect_intent(text, has_image=is_image)
-    if intent in ("product_buy", "screenshot") and "01337176925" not in reply:
-        reply = reply.rstrip() + " হোয়াটসঅ্যাপ: 01337176925"
+    if intent in ("product_buy", "screenshot") and "" not in reply:
+        reply = reply.rstrip()
     if intent in ("kaj_reseller", "registration_help", "download_help"):
         reply = re.sub(r"https?://\S+", "", reply)
         reply = re.sub(r"\n*প্রথমে অ্যাপ.*", "", reply, flags=re.S).strip() + "\n\n" + LINKS_BLOCK
@@ -191,11 +191,13 @@ def handle_message(message, profile_name="", contact_wa_id=None):
 
 আপাতত এই চ্যানেলে যোগ দিন, সব ধরনের আপডেট পেয়ে যাবেন:
 https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
+    elif "product" in low or "প্রোডাক্ট" in text:
+        reply = "স্যার, একটু অপেক্ষা করুন। এই লিংকে সব প্রোডাক্ট দেখতে পারবেন:\nhttps://tawzoon.ai.studio/"
     elif "pai nai" in low or "পাই নাই" in text:
         reply = "দুঃখিত, আবার পাঠিয়ে দিচ্ছি।\n\n" + LINKS_BLOCK
     elif "product kinbo" in low or "প্রোডাক্ট কিনব" in text:
         reply = ("আপনি কোন প্রোডাক্টটা নিতে চান বলুন। স্যার, এই নাম্বারে কথা বলুন, "
-                 "আপনার প্রোডাক্টটা দ্রুত ডেলিভারি হয়ে যাবে: 01337176925")
+                 "আপনার প্রোডাক্টটা দ্রুত ডেলিভারি হয়ে যাবে: ")
     elif "malik" in low or "মালিক কে" in text or "founder" in low:
         reply = "TawZoon অ্যাপের মালিক শাহ আলী।"
     elif "customer" in low or "কাস্টমার" in text or "তথ্য" in text:
