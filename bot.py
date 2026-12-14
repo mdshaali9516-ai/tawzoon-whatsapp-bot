@@ -148,6 +148,7 @@ def fetch_image_bytes(media_id):
 
 
 def handle_message(message, profile_name=""):
+    print(f"Handle message type={message.get('type')}", flush=True)
     sender = str(message.get("from") or "")
     if not sender or already_seen(message.get("id")):
         return
@@ -167,6 +168,7 @@ def handle_message(message, profile_name=""):
         return
 
     mark_read_typing(message.get("id"))
+    print("Building reply...", flush=True)
     reply = build_reply(text, has_image=is_image, image_bytes=image_bytes,
                         image_mime=image_mime)
     intent = detect_intent(text, has_image=is_image)
@@ -203,7 +205,9 @@ def handle_message(message, profile_name=""):
     elif "assalamu" in low or "salam" in low or "আসসালামু" in text or "সালাম" in text:
         reply = "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ। কেমন আছেন? TawZoon নিয়ে কি জানতে চান?"
 
+    print("Sending reply...", flush=True)
     send_message(sender, add_respect(reply, profile_name))
+    print("Reply sent.", flush=True)
     if intent == "human_handoff":
         HUMAN_PAUSED[sender] = time.time() + 60
 
