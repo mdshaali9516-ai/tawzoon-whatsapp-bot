@@ -187,10 +187,10 @@ def handle_message(message, profile_name="", contact_wa_id=None):
 
     low = text.lower()
     if "অনুমোদন" in text or "ভেরিফাই" in text or "approve" in low:
-        reply = "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ। ধন্যবাদ স্যার, অ্যাকাউন্ট খোলার জন্য। আপনি একটু অপেক্ষা করুন, খুব শীঘ্রই আপনার অ্যাকাউন্টটি অনুমোদন করে দেওয়া হবে ইনশাআল্লাহ।
+        reply = """ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ। ধন্যবাদ স্যার, অ্যাকাউন্ট খোলার জন্য। আপনি একটু অপেক্ষা করুন, খুব শীঘ্রই আপনার অ্যাকাউন্টটি অনুমোদন করে দেওয়া হবে ইনশাআল্লাহ।
 
 আপাতত এই চ্যানেলে যোগ দিন, সব ধরনের আপডেট পেয়ে যাবেন:
-https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"
+https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
     elif "pai nai" in low or "পাই নাই" in text:
         reply = "দুঃখিত, আবার পাঠিয়ে দিচ্ছি।\n\n" + LINKS_BLOCK
     elif "product kinbo" in low or "প্রোডাক্ট কিনব" in text:
