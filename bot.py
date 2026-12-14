@@ -89,6 +89,7 @@ def receive_webhook():
 
 def handle_change(change):
     field = change.get("field")
+    print(f"Webhook field={field} keys={list((change.get('value') or {}).keys())}", flush=True)
     value = change.get("value") or {}
     # Owner replied manually in WhatsApp Business app -> pause 1 min
     if field in ("smb_message_echoes", "message_echoes"):
@@ -243,7 +244,7 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None):
         reply, provider = get_ai_reply(text, image_bytes=image_bytes,
                                        image_mime=image_mime)
         if reply:
-            print(f"Answered by {provider} (intent={intent}).")
+            print(f"Answered by {provider} (intent={intent}).", flush=True)
             return reply
         print(f"AI unavailable, FAQ fallback (intent={intent}).")
         return intent_reply(intent) if intent != "unknown" else faq_reply(text, has_image=has_image)
