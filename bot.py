@@ -108,7 +108,7 @@ def handle_change(change):
     for contact in value.get("contacts") or []:
         names[str(contact.get("wa_id"))] = (contact.get("profile") or {}).get("name", "")
     for message in value.get("messages") or []:
-        handle_message(message, names.get(str(message.get("from")), ""))
+        handle_message(message, names.get(str(message.get("from")), ""), (value.get("contacts") or [{}])[0].get("wa_id"))
 
 
 def extract_text(message):
@@ -147,9 +147,9 @@ def fetch_image_bytes(media_id):
     return None, None
 
 
-def handle_message(message, profile_name=""):
+def handle_message(message, profile_name="", contact_wa_id=None):
     print(f"Handle message type={message.get('type')}", flush=True)
-    sender = str(message.get("from") or "")
+    sender = str(message.get("from") or contact_wa_id or "")
     if not sender or already_seen(message.get("id")):
         print("Duplicate/no sender — skip.", flush=True)
         return
