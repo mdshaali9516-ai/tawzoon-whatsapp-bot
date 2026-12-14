@@ -212,7 +212,7 @@ https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
         reply = "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ। কেমন আছেন? TawZoon নিয়ে কি জানতে চান?"
 
     print("Sending reply...", flush=True)
-    send_message(sender, add_respect(reply, profile_name))
+    send_message(sender, reply if "whatsapp.com/channel" in reply else add_respect(reply, profile_name))
     print("Reply sent.", flush=True)
     if intent == "human_handoff":
         HUMAN_PAUSED[sender] = time.time() + 60
