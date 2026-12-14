@@ -1,0 +1,291 @@
+# ============================================================
+#  TawZoon WhatsApp Bot (NEW, 14 Dec 2026)
+#  Separate from Messenger bot — that one is untouched.
+#  Number: +880 1337-176925 (coexistence: app + Cloud API)
+#
+#  SECRETS (env only, Sha Ali pastes himself):
+#    VERIFY_TOKEN, WHATSAPP_TOKEN, APP_SECRET (optional)
+#    PHONE_NUMBER_ID (default below), AI keys: see ai.py
+# ============================================================
+import hashlib
+import hmac
+import os
+import re
+import sys
+import time
+from collections import deque
+
+import requests
+from dotenv import load_dotenv
+from flask import Flask, request
+
+from ai import get_ai_reply
+from faq import detect_intent, intent_reply, faq_reply, LINKS_BLOCK
+
+load_dotenv()
+
+VERIFY_TOKEN = os.getenv("VERIFY_TOKEN", "")
+WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN", "")
+APP_SECRET = os.getenv("APP_SECRET", "")
+PHONE_NUMBER_ID = os.getenv("PHONE_NUMBER_ID", "939894912539389")
+PORT = int(os.getenv("PORT", "5000"))
+GRAPH = "https://graph.facebook.com/v21.0"
+
+SEEN_MESSAGE_IDS = deque(maxlen=500)
+HUMAN_PAUSED = {}  # wa_id -> expiry (owner manual reply / handoff)
+LINKS_SENT = set()
+
+app = Flask(__name__)
+
+
+def already_seen(mid):
+    if not mid:
+        return False
+    if mid in SEEN_MESSAGE_IDS:
+        return True
+    SEEN_MESSAGE_IDS.append(mid)
+    return False
+
+
+@app.route("/", methods=["GET"])
+def home():
+    return "TawZoon WhatsApp Bot is running!", 200
+
+
+@app.route("/webhook", methods=["GET"])
+def verify_webhook():
+    mode = request.args.get("hub.mode")
+    token = request.args.get("hub.verify_token")
+    challenge = request.args.get("hub.challenge")
+    if mode == "subscribe" and VERIFY_TOKEN and token == VERIFY_TOKEN:
+        print("Webhook verified by Meta.")
+        return challenge, 200
+    return "Verification token mismatch", 403
+
+
+def signature_is_valid(payload):
+    if not APP_SECRET:
+        return True
+    header = request.headers.get("X-Hub-Signature-256", "")
+    if not header.startswith("sha256="):
+        return False
+    expected = hmac.new(APP_SECRET.encode(), payload, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header[7:])
+
+
+@app.route("/webhook", methods=["POST"])
+def receive_webhook():
+    payload = request.get_data()
+    if not signature_is_valid(payload):
+        return "Invalid signature", 403
+    data = request.get_json(silent=True) or {}
+    if data.get("object") != "whatsapp_business_account":
+        return "OK", 200
+    for entry in data.get("entry", []):
+        for change in entry.get("changes", []):
+            handle_change(change)
+    return "OK", 200
+
+
+def handle_change(change):
+    field = change.get("field")
+    value = change.get("value") or {}
+    # Owner replied manually in WhatsApp Business app -> pause 1 min
+    if field in ("smb_message_echoes", "message_echoes"):
+        echoes = value.get("message_echoes") or value.get("messages") or []
+        for echo in echoes:
+            if already_seen(echo.get("id")):
+                continue
+            rid = echo.get("to") or echo.get("recipient_id")
+            if rid:
+                HUMAN_PAUSED[str(rid)] = time.time() + 60
+                print("Owner took over chat — bot paused 1 min there.")
+        return
+    if field != "messages":
+        return  # statuses, history sync, app state: ignore
+    names = {}
+    for contact in value.get("contacts") or []:
+        names[str(contact.get("wa_id"))] = (contact.get("profile") or {}).get("name", "")
+    for message in value.get("messages") or []:
+        handle_message(message, names.get(str(message.get("from")), ""))
+
+
+def extract_text(message):
+    t = message.get("type")
+    if t == "text":
+        return (message.get("text") or {}).get("body", "").strip()
+    if t in ("image", "video", "document"):
+        return ((message.get(t) or {}).get("caption") or "").strip()
+    if t == "button":
+        return (message.get("button") or {}).get("text", "").strip()
+    if t == "interactive":
+        inter = message.get("interactive") or {}
+        for key in ("button_reply", "list_reply"):
+            if inter.get(key):
+                return (inter[key].get("title") or "").strip()
+    if t == "reaction":
+        return "👍"
+    return ""
+
+
+def fetch_image_bytes(media_id):
+    """WhatsApp media needs auth: id -> url -> bytes."""
+    if not media_id or not WHATSAPP_TOKEN:
+        return None, None
+    try:
+        r = requests.get(f"{GRAPH}/{media_id}",
+                         headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"}, timeout=10)
+        if r.status_code != 200:
+            return None, None
+        url = r.json().get("url")
+        img = requests.get(url, headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"}, timeout=15)
+        if img.status_code == 200 and img.content:
+            return img.content, img.headers.get("Content-Type", "image/jpeg").split(";")[0]
+    except requests.RequestException:
+        pass
+    return None, None
+
+
+def handle_message(message, profile_name=""):
+    sender = str(message.get("from") or "")
+    if not sender or already_seen(message.get("id")):
+        return
+    if HUMAN_PAUSED.get(sender, 0) > time.time():
+        print("Owner/human chat — bot silent.")
+        return
+    text = extract_text(message)
+    is_image = message.get("type") == "image"
+    image_bytes = image_mime = None
+    if is_image:
+        image_bytes, image_mime = fetch_image_bytes((message.get("image") or {}).get("id"))
+    if not text and not is_image:
+        mark_read_typing(message.get("id"))
+        send_message(sender, add_respect(
+            "আপনার মেসেজটি পেয়েছি। আপনি কি জানতে চাচ্ছেন একটু লিখে পাঠাবেন? "
+            "তাহলে বুঝিয়ে দিতে পারব।", profile_name))
+        return
+
+    mark_read_typing(message.get("id"))
+    reply = build_reply(text, has_image=is_image, image_bytes=image_bytes,
+                        image_mime=image_mime)
+    intent = detect_intent(text, has_image=is_image)
+    if intent in ("product_buy", "screenshot") and "01337176925" not in reply:
+        reply = reply.rstrip() + " হোয়াটসঅ্যাপ: 01337176925"
+    if intent in ("kaj_reseller", "registration_help", "download_help"):
+        reply = re.sub(r"https?://\S+", "", reply)
+        reply = re.sub(r"\n*প্রথমে অ্যাপ.*", "", reply, flags=re.S).strip() + "\n\n" + LINKS_BLOCK
+        LINKS_SENT.add(sender)
+    if intent in ("unknown", "screenshot"):
+        reply = re.sub(r"\s*(এখানে|লিংক)?:?\s*$", "।",
+                       re.sub(r"https?://\S+", "", reply).strip())
+    if "tawzoon.ai.studio/download" in reply:
+        LINKS_SENT.add(sender)
+
+    low = text.lower()
+    if "pai nai" in low or "পাই নাই" in text:
+        reply = "দুঃখিত, আবার পাঠিয়ে দিচ্ছি।\n\n" + LINKS_BLOCK
+    elif "product kinbo" in low or "প্রোডাক্ট কিনব" in text:
+        reply = ("আপনি কোন প্রোডাক্টটা নিতে চান বলুন। স্যার, এই নাম্বারে কথা বলুন, "
+                 "আপনার প্রোডাক্টটা দ্রুত ডেলিভারি হয়ে যাবে: 01337176925")
+    elif "malik" in low or "মালিক কে" in text or "founder" in low:
+        reply = "TawZoon অ্যাপের মালিক শাহ আলী।"
+    elif "customer" in low or "কাস্টমার" in text or "তথ্য" in text:
+        reply = ("কাস্টমারের কাছ থেকে এই তথ্যগুলো নিন:\n\nনাম:\nমোবাইল নাম্বার:\nজেলা:\n"
+                 "থানা/উপজেলা:\nগ্রাম/এলাকা:\nবাসা/হোল্ডিং:\nপ্রোডাক্টের নাম:\nপরিমাণ:")
+    elif "order" in low or "অর্ডার" in text:
+        reply = ("অ্যাপের ভিতরে যান, ড্যাশবোর্ডে রিসেলিং ভিডিও আছে, দেখে নিতে পারেন। "
+                 "প্রোডাক্টের উপরে ক্লিক করে অর্ডার করতে পারবেন, প্রসেসটা খুবই সহজ, "
+                 "দেখলেই বুঝতে পারবেন।")
+    elif "moderator" in low or "মডারেটর" in text:
+        reply = ("আপাতত মডারেটর লাগতেছে না, তবে লাগলে অবশ্যই আপনাকে জানাবো। "
+                 "এখন রিসেলার হিসেবে কাজ করতে চাইলে এই ফর্মগুলো পূরণ করুন।\n\n" + LINKS_BLOCK)
+    elif "assalamu" in low or "salam" in low or "আসসালামু" in text or "সালাম" in text:
+        reply = "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ। কেমন আছেন? TawZoon নিয়ে কি জানতে চান?"
+
+    send_message(sender, add_respect(reply, profile_name))
+    if intent == "human_handoff":
+        HUMAN_PAUSED[sender] = time.time() + 60
+
+
+FEMALE_HINTS = ("fatema", "ayesha", "rahima", "nasrin", "sharmin", "sumaiya",
+                "sadia", "priya", "rina", "mina", "akhi", "achin", "pakhi",
+                "mim", "tania", "farhana", "shirin", "ruma", "nipa", "sultana",
+                "begum", "khatun", "akter", "hafsa", "maliha", "sanjida",
+                "nova", "khushi", "hadia", "afrina", "taskiya", "alisa")
+
+
+def add_respect(reply, name):
+    # Never address customer by name; only Hello Sir/Ma'am prefix.
+    # Keep owner name শাহ আলী when answering who the owner is.
+    owner = "শাহ আলী" in reply and "মালিক" in reply
+    if not owner:
+        reply = re.sub(r"শাহ আলী,?\s*", "", reply)
+    reply = re.sub(r"Ша Али!?\s*", "", reply)
+    reply = re.sub(r"আসসালাম[ু] আলাইকুম[!।,]?\s*", "", reply)
+    reply = re.sub(r"ওয়ালাইকুম আসসালাম[!।,]?\s*", "", reply)
+    reply = re.sub(r"^(হ্যালো\s*)?(স্যার|ম্যাম)[!।,]?\s*", "", reply.strip())
+    reply = re.sub(r"([\u0980-\u09FF]+\s+){1,2}(স্যার|ম্যাম)", "", reply) if not owner else reply
+    parts = reply.split("\n\nপ্রথমে অ্যাপটা")
+    body = parts[0].strip()
+    sents = re.split(r"(?<=[।!?])\s+", body)
+    body = " ".join(sents[:2]).strip()
+    reply = body + (("\n\nপ্রথমে অ্যাপটা" + parts[1]) if len(parts) > 1 else "")
+    reply = re.sub(r",\s*([?!।])", r"\1", reply)
+    reply = re.sub(r"\s+([?!।])", r"\1", reply)
+    reply = re.sub(r"^[\s,।!]+", "", reply)
+    title = "ম্যাম" if any(h in (name or "").lower() for h in FEMALE_HINTS) else "স্যার"
+    return f"হ্যালো {title}, " + reply
+
+
+def build_reply(text, has_image=False, image_bytes=None, image_mime=None):
+    intent = detect_intent(text, has_image=has_image)
+    if intent != "human_handoff":
+        reply, provider = get_ai_reply(text, image_bytes=image_bytes,
+                                       image_mime=image_mime)
+        if reply:
+            print(f"Answered by {provider} (intent={intent}).")
+            return reply
+        print(f"AI unavailable, FAQ fallback (intent={intent}).")
+        return intent_reply(intent) if intent != "unknown" else faq_reply(text, has_image=has_image)
+    return intent_reply(intent)
+
+
+def _post(payload):
+    if not WHATSAPP_TOKEN:
+        print("WHATSAPP_TOKEN not set — cannot send.")
+        return False
+    try:
+        r = requests.post(f"{GRAPH}/{PHONE_NUMBER_ID}/messages",
+                          headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}",
+                                   "Content-Type": "application/json"},
+                          json=payload, timeout=15)
+    except requests.RequestException as e:
+        print(f"Could not reach Meta: {e}")
+        return False
+    if r.status_code == 200:
+        return True
+    print(f"Meta refused ({r.status_code}): {r.text[:300]}")
+    return False
+
+
+def mark_read_typing(message_id):
+    if not message_id:
+        return
+    _post({"messaging_product": "whatsapp", "status": "read",
+           "message_id": message_id,
+           "typing_indicator": {"type": "text"}})
+
+
+def send_message(recipient, text):
+    return _post({"messaging_product": "whatsapp", "recipient_type": "individual",
+                  "to": recipient, "type": "text",
+                  "text": {"preview_url": True, "body": text[:4096]}})
+
+
+if __name__ == "__main__":
+    if not VERIFY_TOKEN or not WHATSAPP_TOKEN:
+        print("ERROR: VERIFY_TOKEN and WHATSAPP_TOKEN must be set "
+              "(see .env.example / README.md). Sha Ali pastes them himself.")
+        sys.exit(1)
+    print(f"TawZoon WhatsApp Bot starting... Phone Number ID: {PHONE_NUMBER_ID}")
+    app.run(host="0.0.0.0", port=PORT)
