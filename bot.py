@@ -191,8 +191,10 @@ def handle_message(message, profile_name="", contact_wa_id=None):
 
 আপাতত এই চ্যানেলে যোগ দিন, সব ধরনের আপডেট পেয়ে যাবেন:
 https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
+    elif "dam" in low or "দাম" in text:
+        reply = "স্যার, এই ওয়েবসাইটে ঢুকে উপরে সার্চ আইকনে প্রোডাক্টের ছবি দিয়ে সার্চ করে সব ডিটেইলস দেখতে পারবেন:\nhttps://tawzoon.ai.studio/"
     elif "product" in low or "প্রোডাক্ট" in text:
-        reply = "স্যার, একটু অপেক্ষা করুন। এই লিংকে সব প্রোডাক্ট দেখতে পারবেন:\nhttps://tawzoon.ai.studio/"
+        reply = "স্যার, একটু অপেক্ষা করুন। এই ওয়েবসাইটে ঢুকে উপরে সার্চ আইকনে প্রোডাক্টের ছবি দিয়ে সার্চ করে সব ডিটেইলস দেখতে পারবেন:\nhttps://tawzoon.ai.studio/"
     elif "pai nai" in low or "পাই নাই" in text:
         reply = "দুঃখিত, আবার পাঠিয়ে দিচ্ছি।\n\n" + LINKS_BLOCK
     elif "product kinbo" in low or "প্রোডাক্ট কিনব" in text:
