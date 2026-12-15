@@ -647,11 +647,13 @@ def _locked_title(name, sender=None, context="", customer_text=""):
         if ln.startswith("customer:"))).lower()
     if any(m in said for m in ("ami meye", "আমি মেয়ে", "apu bolen",
             "আপু বলেন", "ma'am bolen", "mam bolen", "ম্যাম বলেন",
-            "madam bolen", "ami mohila", "আমি মহিলা")):
+            "madam bolen", "madam bolben", "ma'am bolben",
+            "ম্যাম বলবেন", "ami madam", "আমি ম্যাডাম", "ami to madam",
+            "ami mohila", "আমি মহিলা")):
         title = "ম্যাম"
     elif any(m in said for m in ("ami chele", "আমি ছেলে", "sir bolen",
-            "স্যার বলেন", "bhaiya bolen", "ভাইয়া বলেন",
-            "ami purush", "আমি পুরুষ")):
+            "sir bolben", "স্যার বলেন", "স্যার বলবেন", "bhaiya bolen",
+            "ভাইয়া বলেন", "ami purush", "আমি পুরুষ")):
         title = "স্যার"
     elif sender and sender in _TITLE_LOCK:
         return _TITLE_LOCK[sender]
@@ -782,7 +784,8 @@ _PROTECTED_INTENTS = {
     "product_page", "support_help", "withdraw", "login_help",
     "referral_help", "favorites_help", "categories_help",
     "all_products", "products_list", "products_work",
-    "income_history",
+    "income_history", "delivery_charge", "office_help",
+    "customer_return",
 }
 _PROTECTED_TEXT = (
     "অনুমোদন", "ভেরিফাই", "approve", "office", "অফিস", "moderator",
@@ -1025,7 +1028,9 @@ def _with_links(reply, intent, text="", context=""):
             reply = reply.rstrip() + "\n" + link
         return reply
     links = list(_INTENT_LINKS.get(intent, []))
-    if intent in ("product_buy", "product_price") or \
+    if intent == "delivery_charge":
+        links = []  # charge answered directly, no link dump
+    elif intent in ("product_buy", "product_price") or \
             is_availability_question(text):
         links = [_SITE]
     for link in links:
@@ -1086,6 +1091,56 @@ def _ai_down_fallback(context=""):
     return _AI_DOWN[(context or "").count("business:") % len(_AI_DOWN)]
 
 
+def _known_topic_fallback(text, intent, context=""):
+    """AI truly unavailable: known facts still get a strong
+    direct answer (Sha Ali 15 Dec evening: weak stall replies
+    after strict validation). Only unknown topics stall.
+    Returns None when no known-topic answer fits."""
+    low = (text or "").lower()
+    ctx = (context or "").lower()
+    if intent == "delivery_charge":
+        return intent_reply("delivery_charge")
+    if intent == "download_help" or any(m in low for m in (
+            "download hocche na", "download korte parsi na",
+            "install hocche na", "ডাউনলোড হচ্ছে না",
+            "ডাউনলোড করতে পারছি না")):
+        return intent_reply("download_help")
+    if any(m in low for m in ("madam bolen", "madam bolben",
+            "ma'am bolen", "ma'am bolben", "mam bolen",
+            "ম্যাম বলেন", "ম্যাম বলবেন", "ami meye", "আমি মেয়ে",
+            "ami to madam", "apu bolen", "আপু বলেন")):
+        return ("ঠিক আছে, এখন থেকে ম্যাম বলেই ডাকব। "
+                "বলুন, কী জানতে চান?")
+    if any(m in low for m in ("sir bolen", "sir bolben",
+            "স্যার বলেন", "স্যার বলবেন", "ami chele", "আমি ছেলে")):
+        return ("ঠিক আছে, এখন থেকে স্যার বলেই ডাকব। "
+                "বলুন, কী জানতে চান?")
+    if "hoodie" in low or "হুডি" in (text or ""):
+        return ("হুডির দাম ডিজাইন অনুযায়ী আলাদা হয়, তাই কোন "
+                "হুডিটা নিতে চান সেটার ছবি, নাম বা কোডটা "
+                "পাঠাবেন? পেলেই ওইটার সঠিক দাম, সাইজ আর লিংক "
+                "জানিয়ে দিচ্ছি।")
+    if intent == "office_help":
+        return intent_reply("office_help")
+    if any(m in low for m in ("assa bujsi", "accha bujhsi",
+            "আচ্ছা বুঝছি", "akhone ki", "ekhon ki hoy",
+            "এখন কি হয়", "এখন কী হয়")):
+        if any(w in ctx for w in ("hoodie", "হুডি", "product",
+                                  "প্রোডাক্ট", "dam", "দাম")):
+            return ("এখন প্রোডাক্টটার ছবি, নাম বা কোডটা পাঠাবেন, "
+                    "নাকি অন্য কিছু জানতে চান?")
+        return "এখন কোনটা জানতে চান, নাকি অন্য কিছু নিয়ে বলবেন?"
+    if any(m in low for m in ("bujlam na", "bujhlam na",
+            "বুঝলাম না", "বুঝি নাই")):
+        return ("সহজ করে আবার বলছি, আগের কথাটার কোন অংশটা "
+                "আবার বুঝিয়ে বলব?")
+    if any(m in low for m in ("k apny", "ke apni", "কে আপনি",
+            "tumi ki ai", "মানুষ নাকি", "manush naki")):
+        return ("আমি TawZoon-এর এজেন্ট, আপনার কথা শুনে "
+                "সাহায্য করছি। বলুন, কী জানতে চান?")
+    return None
+
+
 def build_reply(text, has_image=False, image_bytes=None, image_mime=None, context=""):
     """AI-first conversation (Sha Ali 15 Dec: no rules here/
     there — AI understands the customer's words + context and
@@ -1124,6 +1179,10 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
     if reply:
         print(f"Answered by {provider} (intent={intent}).", flush=True)
         return _with_links(reply, intent, text, context)
+    known = _known_topic_fallback(text, intent, context)
+    if known:
+        print(f"AI unavailable, known-topic answer (intent={intent}).")
+        return _with_links(known, intent, text, context)
     print(f"AI unavailable, short honest fallback (intent={intent}).")
     return _with_links(_ai_down_fallback(context), intent, text, context)
 

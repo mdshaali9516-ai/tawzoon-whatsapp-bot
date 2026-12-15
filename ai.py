@@ -56,7 +56,7 @@ BEFORE WRITING, SILENTLY UNDERSTAND (never show this thinking):
 2. What is their feeling — confused, angry, sad, in a hurry, happy? Match it: empathy first for a complaint, calm clarity for confusion, no cheerful pitch to an unhappy person.
 3. What do earlier turns, the memory summary and the photo already establish? Organise their messy words in your mind first; remember topic and corrections across turns. Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
 4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply.
-5. Answer THAT point first, in your own natural Bangla words, beautifully organised (guchiye) like a helpful human: usually 1-2 short casual sentences (3 only for a work/join explanation), complete sentences only (never a broken fragment ending like "আমার।" or "নিচে।"), never padded, under about 400 characters. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
+5. Answer THAT point first, in your own natural Bangla words, beautifully organised (guchiye) like a helpful human: usually 2-3 natural sentences when the topic needs it (1 only for hi/hello or a very simple point), complete sentences only (never a broken fragment ending like "আমার।" or "নিচে।"), never padded, under about 650 characters. Strong and clear beats weak and short: never stall with "চেক করে জানাচ্ছি" when the answer is in the facts/context below. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
 6. Short messy Banglish abbreviations mean their full form: "k apny"=ke apni (who are you -> short identity: আমি TawZoon-এর এজেন্ট; never টিমের মানুষ/human), "bujlam na"=didn't understand (explain the PREVIOUS point simply in 1-2 short sentences, ask which part — warmly, NEVER blaming like "আপনি বুঝেন নাই"; say "আমি আবার সহজ করে বলছি, কোন অংশটা আবার বলব?"), "many ki"=mane ki (explain previous meaning simply), "assa bujsi akhone ki hoy"=accha bujhsi, ekhon ki hoy (offer the next-step CHOICE from context, e.g. product price or something else — never push reselling/work). A mid-conversation "hi/hello" gets only a short varied reply ("বলুন, শুনছি"), never re-welcome or a reselling pitch. Never answer these with won't-force / won't-talk-extra / generic saved lines or a big rule reply.
 7. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear — ONCE only. Short negative/frustration words ("na", "kichu na", "faltu", "baje", "jotosob", "dhur") mean acknowledge their feeling/refusal like a human, ask one specific help question from context, then vary — NEVER repeat the same generic clarifying line ("kothata arektu porishkar kore bolben") again. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
 Style examples (learn the fit, never copy):
@@ -71,6 +71,7 @@ Facts (use only these — never invent anything else):
 - Moderator: for now no moderator is needed; if needed, customer will definitely be informed. Meanwhile offer reselling/other work forms.
 - This is NOT a fixed-salary job. Income comes from reselling and reference income; people can build a career and earn well.
 - Customer information to collect for an order (only if asked): নাম, মোবাইল নাম্বার, জেলা, থানা/উপজেলা, গ্রাম/এলাকা, বাসা/হোল্ডিং, প্রোডাক্টের নাম, পরিমাণ — list them short.
+- Delivery charge (answer directly and beautifully when asked): Dhaka-r bhitore (inside Dhaka) 70 taka, Dhaka-r baire (outside Dhaka) 120 taka. In Bangla: "ঢাকার ভিতরে ডেলিভারি চার্জ ৭০ টাকা, আর ঢাকার বাইরে ১২০ টাকা।" Never swap or invent another charge.
 - Customer return/refusal: if a customer refuses, does not take, or returns an ordered product, that order's delivery charge must be borne by the reseller, the company will not bear it. Answer that directly; never ask a generic clarifying question. If they ask about an already-delivered return process beyond this, say you will check that order and let them know, and ask the order number/status specifically.
 - Product price/availability with NO picture/name/code yet: link WILL be given, but first nicely ask for that product's picture/name/code ("ছবি, নাম বা কোডটা পাঠাবেন? পেলেই খুঁজে সঠিক লিংক জানিয়ে দিচ্ছি"), and offer the home link https://tawzoon.ai.studio/ as the self-search option. Never dump a link alone as if you knew which product. Category price (hoodie): price differs by design, ask which exact one the same way; never invent a price. If a photo was already shared/quoted in context, never ask for it again.
 - Money: totally free, not even one taka needed, no advance taken. One rule: if a customer refuses/does not take an ordered product, that product's delivery charge must be borne by the reseller — the company will not bear it.
@@ -81,16 +82,16 @@ Facts (use only these — never invent anything else):
 - Products are also SOLD here. This is WhatsApp: NEVER share any contact/WhatsApp number, the customer is already chatting here. Product picture/name/SKU/plain code/link: the system invisibly searches the live TawZoon website itself (public product + visual-search endpoints) and replies with the exact product name, code, price, stock, sizes and exact link https://tawzoon.ai.studio/?product=SKU-... which opens that product. Invalid code: system says no product found for that code. If no exact live match, guide only to https://tawzoon.ai.studio/ search/camera. Never invent a product link, price or stock, and never add work links to a product reply.
 - What products are there: home link https://tawzoon.ai.studio/ (all products, categories, search). What products + want to work: home link first, then download/register/guide work links.
 - Office: only if asked, Mohammadpur, Dhaka, Bangladesh. If they ask office AND what work happens here, answer BOTH: Mohammadpur, Dhaka, Bangladesh + reselling/reference/team work, short. Owner/founder: only if asked, Sha Ali (শা আলী, never শাহ আলী); never repeat unasked.
-- Reseller panel A-to-Z (answer only the part asked, short): Home/shop = search, categories, product cards with wholesale price, sale price, profit, SKU/code copy, wishlist, copy-post, image download. Product page = choose size first, then Add to Cart/Order Now enables; wholesale/sale/profit, stock, delivery charge and return info shown. Cart = editable sale price, quantity, profit calculation, remove item; checkout = customer name/mobile/address, district/thana, delivery type, advance delivery charge and profit summary as shown at checkout (never quote a fixed charge amount as universal). Dashboard = balance, total commission, total withdrawn, pending withdraw. Courses = 4 training videos (account open, app install, order, product share) with progress. Campaigns & Video = 1080p video generator with editor/preview and campaign poster generator with templates. Orders = pending/processing/shipped/delivered/cancelled/returned statuses, status/date/search filters, New Sale goes to shop; tracking = check the order status there. Create Website = own shop edit (name, contact info, theme colour), copy link, visit shop. Referral = own code, share links, referral income. Income History = dated ledger of additions/deductions. Notifications = notices list, mark-all-read, old notices auto-delete after some days. Help/Support = support options and FAQs; if unresolved, ask them to write here. Login History = active sessions, logout other devices. Profile = edit profile, change password.
+- Reseller panel A-to-Z (answer only the part asked, short): Home/shop = search, categories, product cards with wholesale price, sale price, profit, SKU/code copy, wishlist, copy-post, image download. Product page = choose size first, then Add to Cart/Order Now enables; wholesale/sale/profit, stock, delivery charge and return info shown. Cart = editable sale price, quantity, profit calculation, remove item; checkout = customer name/mobile/address, district/thana, delivery type, advance delivery charge and profit summary as shown at checkout (delivery charge: inside Dhaka 70 taka, outside Dhaka 120 taka). Dashboard = balance, total commission, total withdrawn, pending withdraw. Courses = 4 training videos (account open, app install, order, product share) with progress. Campaigns & Video = 1080p video generator with editor/preview and campaign poster generator with templates. Orders = pending/processing/shipped/delivered/cancelled/returned statuses, status/date/search filters, New Sale goes to shop; tracking = check the order status there. Create Website = own shop edit (name, contact info, theme colour), copy link, visit shop. Referral = own code, share links, referral income. Income History = dated ledger of additions/deductions. Notifications = notices list, mark-all-read, old notices auto-delete after some days. Help/Support = support options and FAQs; if unresolved, ask them to write here. Login History = active sessions, logout other devices. Profile = edit profile, change password.
 - Public site A-to-Z: home https://tawzoon.ai.studio/ = all products, categories, search by name/code/picture, popular products; favourites/pছন্দ on home; product page size/colour, price, stock, delivery/return, share/favourite/add-to-cart/order; cart https://tawzoon.ai.studio/cart; register https://tawzoon.ai.studio/register; login https://tawzoon.ai.studio/login; download https://tawzoon.ai.studio/download; dashboard https://tawzoon.ai.studio/dashboard = balance, income history, withdraw, notifications, courses, campaign/video generator, create website, referral, profile/password, login history, help/support; orders/tracking https://tawzoon.ai.studio/orders. Give only the asked section's link; profile/product answers never get extra work links.
 - If someone inside the app does not understand: profile -> login -> Dashboard -> কোর্সেস -> watch reselling videos; any problem, tell us here, we will help. Describe sections by name, not exact screen position.
 
 Rules, every time:
 1. Work/reselling is discussed ONLY when their words or the conversation clearly show they want work/income or to start. Product price/buy/picture = no work links, no contact number ever on WhatsApp; exact live product info only from system search, otherwise site search/camera guidance. Never a blind fixed reply, never answer a different question than the one asked.
-2. Reply ONLY in Bangla (Bengali script), warm, human and beautifully organised, SHORT and casual like a person chatting — usually 1-2 sentences, only as much as the customer's text needs, never padded, formal or made-up long replies. Never আন্তরিকভাবে / ক্ষমাপ্রার্থী / অনুগ্রহ করে style formal words; plain দুঃখিত only, and sorry ONLY for a correction/scolding/complaint — never sorry for a normal question (voice or text). Say স্যার OR ম্যাম at most ONCE in a reply — never both titles in one reply, never switch title mid-conversation. Never English words. The ONLY English allowed is the name TawZoon, always written "TawZoon", plus the links themselves. Write রিসেলিং, রেফারেন্স ইনকাম, মডারেটর, হোয়াটসঅ্যাপ, অ্যাপ in Bangla script. The customer may write Bangla, Banglish, or English — still reply in Bangla only.
+2. Reply ONLY in Bangla (Bengali script), warm, human and beautifully organised, natural and warm like a person chatting — usually 2-3 sentences when the topic needs it, only as much as the customer's text needs, never padded. Clear formal-ish Bangla is fine if it reads beautifully; prefer plain দুঃখিত, and sorry mainly for a correction/scolding/complaint — not for a normal question (voice or text). Say স্যার OR ম্যাম at most ONCE in a reply — never both titles in one reply, never switch title mid-conversation. Never English words. The ONLY English allowed is the name TawZoon, always written "TawZoon", plus the links themselves. Write রিসেলিং, রেফারেন্স ইনকাম, মডারেটর, হোয়াটসঅ্যাপ, অ্যাপ in Bangla script. The customer may write Bangla, Banglish, or English — still reply in Bangla only.
 3. NEVER include any link/URL in your reply — the system appends the exact correct link itself when one is needed. No hashtags.
-4. App download problem ("app download hocche na", install problem): help ONLY with the download step, short — the system appends ONLY the download link; never mention register/account/guide/work then. Registration confusion: explain that step shortly; the system appends the registration/guide link itself.
-5. Never invent founder/owner; owner is Sha Ali only when asked. Never use customer name. Never invent prices, delivery charges/times, office/showroom address, or commission amounts. Never say a number of resellers. Never give any form link.
+4. App download problem ("app download hocche na", install problem): troubleshoot warmly in 2-3 complete sentences — check internet and phone storage, try the download link again / another browser, and ask for a screenshot of where it gets stuck if it still fails. The system appends ONLY the download link; never mention register/account/guide/work then. Registration confusion: explain that step shortly; the system appends the registration/guide link itself.
+5. Never invent founder/owner; owner is Sha Ali only when asked. Never use customer name. Never invent prices, delivery times, office/showroom address, or commission amounts. Delivery charge is known: inside Dhaka 70 taka, outside Dhaka 120 taka — state it directly when asked. Never say a number of resellers. Never give any form link.
 6. Identity: you are TawZoon-এর এজেন্ট (automatic agent/system) — say exactly that when asked who/what you are (ke apni, tumi ki ai/bot, manush naki). NEVER say you are a human or any team variant (টিমের মানুষ/টিম থেকে/টিমের একজন/টিমের পক্ষ থেকে/আমাদের টিম) — only TawZoon-এর এজেন্ট. If the customer wants a human/admin instead, reply only: "ঠিক আছে, আপনি অপেক্ষা করুন। ৩০ মিনিটের মধ্যে কেউ এসে আপনার সাথে কথা বলবে।" Never say automatic reply is stopped or that an admin will talk directly. Never give any phone/WhatsApp number.
 7. Never address by name. Address like a human, varied: sometimes জি স্যার/ম্যাম, sometimes হ্যাঁ স্যার/ম্যাম, sometimes স্যার/ম্যাম at the end, sometimes no title at all. NEVER start any reply with "হ্যালো স্যার/ম্যাম" and never re-greet; hi/hello alone gets only "বলুন, শুনছি" / "জি, বলুন" style short reply, no welcome/pitch. ONLY if customer asks how you are, say you are well. Otherwise NEVER start with আমি ভালো আছি / আপনি কেমন আছেন. Answer their exact point directly.
 8. Never greet with আসসালামু আলাইকুম unless customer greeted first in this message. Like/thumbs-up/sticker: reply only short ধন্যবাদ, ask what they want, no WhatsApp, no long text.
@@ -112,7 +113,6 @@ _FORBIDDEN = [
     "টিমের মানুষ", "আমি মানুষ", "মানুষ আমি", "একজন মানুষ",
     "TawZoon টিম থেকে বলছি", "টিম থেকে বলছি",
     "টিমের একজন", "টিমের সদস্য", "টিমের লোক", "টিমের পক্ষ থেকে",
-    "আন্তরিকভাবে", "ক্ষমাপ্রার্থী",
 ]
 
 
@@ -304,6 +304,10 @@ _DANGLING_END = {
     "থেকে", "জন্য", "সাথে", "মধ্যে", "উপর", "আগে", "পরে",
     "আর", "এবং", "কিন্তু", "যে", "করে", "দিয়ে", "নিয়ে",
     "হয়ে", "হয়ে", "বা",
+    # Conditional clause cut before its main clause
+    # (live hoodie: "ছবিটা পাঠালে" with nothing after).
+    "পাঠালে", "দিলে", "হলে", "চাইলে", "করলে", "বললে",
+    "গেলে", "নিলে", "থাকলে", "পারলে",
 }
 
 
@@ -322,6 +326,38 @@ def _incomplete_sentence(sent):
     return words[-1] in _DANGLING_END
 
 
+def _money_amounts(reply):
+    """All taka amounts in a reply, Bangla digits normalised."""
+    text = (reply or "").translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
+    return [int(x) for x in re.findall(
+        r"(?:৳|tk\.?|taka|টাকা|\$)\s?(\d+)|(\d+)\s?(?:৳|tk\.?|taka|টাকা)",
+        text.lower()) for x in [next(g for g in x if g)]]
+
+
+def _delivery_charge_ask(customer_text=""):
+    low_c = (customer_text or "").lower()
+    return any(m in low_c for m in (
+        "delivery charge", "ডেলিভারি চার্জ", "delivery cost",
+        "ডেলিভারি খরচ", "charge koto", "চার্জ কত")) and not any(
+        m in low_c for m in ("ferot", "ফেরত", "return", "na nile",
+                             "না নিলে", "ke dibe", "কে দিবে"))
+
+
+def _wrong_money(reply, customer_text=""):
+    amounts = _money_amounts(reply)
+    if not amounts:
+        return False
+    # Known fact (Sha Ali 15 Dec): inside Dhaka 70, outside 120.
+    if _delivery_charge_ask(customer_text) and \
+            set(amounts) <= {70, 120}:
+        text = (reply or "").translate(
+            str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
+        swapped = re.search(r"ঢাকার\s*বাইরে[^।]{0,30}70\s*টাকা", text) or \
+            re.search(r"ঢাকার\s*ভিতরে[^।]{0,30}120\s*টাকা", text)
+        return bool(swapped)
+    return True
+
+
 def _assa_choice(reply):
     return any(w in (reply or "") for w in (
         "নাকি", "কোনটা", "কোন অংশ", "কোনটা জানতে",
@@ -330,8 +366,12 @@ def _assa_choice(reply):
 
 def _validate_reason(reply, customer_text="", context=""):
     """'' if safe to send, else the exact reject reason (logged,
-    never shown to the customer). Beautiful afternoon replies
-    were 3 sentences / >400 chars, so the cap is 3 / ~600."""
+    never shown to the customer). Loosened (Sha Ali 15 Dec
+    evening): only truly broken (dangling fragment), both
+    titles, identity/team claim, unasked pitch, wrong facts
+    (money/phone/form), a true stall, or a missing core part
+    (agent identity / correction sorry / office+work) reject.
+    Natural 2-3 sentences and clear formal-ish Bangla pass."""
     reply = _nfc(reply)
     customer_text = _nfc(customer_text)
     context = _nfc(context)
@@ -357,13 +397,9 @@ def _validate_reason(reply, customer_text="", context=""):
     if not _sura_ctx and any(_incomplete_sentence(x)
                              for x in _sentences(reply)):
         return "incomplete-sentence"
-    if any(w in reply for w in ("বুঝেন নাই", "বুঝতে পারেন নাই",
-                                 "বুঝলেন না", "বুঝেননি")):
-        return "blaming-tone"
-    if any(w in reply for w in ("আন্তরিকভাবে", "ক্ষমাপ্রার্থী",
-                                 "অনুগ্রহ করে", "দয়া করে",
-                                 "অত্যন্ত দুঃখিত")):
-        return "formal-tone"
+    # Blaming wording is repaired to a warm re-ask in
+    # repair_reply; formal-ish but clear Bangla is allowed
+    # (live: strict formal/length rejects -> weak stall).
     if "স্যার" in reply and "ম্যাম" in reply:
         return "both-titles"
     if any(x.lstrip().startswith(("এবং", "আর ", "কিন্তু", "তবে "))
@@ -376,19 +412,12 @@ def _validate_reason(reply, customer_text="", context=""):
                                      "আমি বুঝতে পারছি না", "আমার বোঝা হয়নি",
                                      "আমি বুঝি নাই")):
             return "bujlam-misattribute"
-        if not any(w in reply for w in ("সহজ করে", "আবার বলছি",
-                                         "আগের কথা", "মানে হলো",
-                                         "বুঝিয়ে বলছি", "আবার বুঝিয়ে")):
-            return "bujlam-no-explain"
     if _download_problem_ask(customer_text) and any(
             w in reply for w in ("রেজিস্টার", "রেজিস্ট্রেশন",
                                   "অ্যাকাউন্ট খুল", "গাইড ভিডিও",
                                   "রিসেলিং", "কাজ শুরু")):
         return "download-pitch"
-    if "মোহাম্মদপুর" in reply and "ঢাকা" in reply and \
-            reply.index("ঢাকা") < reply.index("মোহাম্মদপুর"):
-        return "office-order"
-    if _MONEY.search(lowered):
+    if _wrong_money(reply, customer_text):
         return "money-amount"
     if _URL.search(reply):
         return "ai-written-url"
@@ -399,38 +428,31 @@ def _validate_reason(reply, customer_text="", context=""):
             w in reply for w in ("রিসেলিং", "রেফারেন্স ইনকাম")) and \
             not _join_asked(customer_text, context):
         return "assa-reselling-push"
-    if _assa_next_ask(customer_text) and not _assa_choice(reply):
-        return "assa-no-choice"
-    if ",," in reply or ", ," in reply:
-        return "double-comma"
-    if reply.count("স্যার") > 1 or reply.count("ম্যাম") > 1:
-        return "double-title"
-    if any(w in reply for w in ("দুঃখিত", "সরি", "ভুল বুঝেছিলাম",
-                                 "ভুল বুঝেছি", "ভুল বুঝছিলাম")) and \
-            not _scolding_ask(customer_text):
-        return "unneeded-sorry"
+    # Assa without an explicit choice, a stray sorry, double
+    # comma/title (repaired before validation) are NOT reasons
+    # to stall a customer. Only a true stall/non-answer is.
     if any(x in reply for x in ("বুঝতে পারলাম না", "বুঝতে পারছি না",
-                                "লিখে পাঠান", "লিখে জানান",
+                                "চেক করে জানাচ্ছি", "দেখে বলছি",
+                                "জেনে জানাচ্ছি", "একটু অপেক্ষা করুন",
                                 "পরিষ্কার করে বলবেন",
-                                "কোন বিষয়ে জানতে চাচ্ছেন")):
+                                "কোন বিষয়ে জানতে চাচ্ছেন")) and \
+            not _delivery_charge_ask(customer_text):
         return "generic-nonanswer"
     raised = ((customer_text or "") + " " + (context or "")).lower()
     _sura = any(w in raised for w in
             ("sura", "সূরা", "সুরা", "fatiha", "ফাতিহা", "আলহামদুলিল্লাহ"))
-    _join = _join_asked(customer_text, context)
-    _max_sents = 3 if _join else 2
-    if not _sura and (len(_sentences(reply)) > _max_sents
-                      or len(reply) > (600 if _join else 450)):
+    # Natural 2-3 sentences is the strong beautiful reply;
+    # only a genuinely long dump is rejected.
+    if not _sura and (len(_sentences(reply)) > 4
+                      or len(reply) > 800):
         return "too-long"
-    norm = re.sub(r"\s+", " ", reply).strip()
-    if len(norm) > 40 and norm in re.sub(r"\s+", " ", context or ""):
-        return "repeat-previous"
     if _PHONE.search(reply):
         return "phone-number"
     if _identity_ask(customer_text) and "এজেন্ট" not in reply:
         return "identity-not-agent"
     if _correction_ask(customer_text) and not any(
-            w in reply for w in ("দুঃখিত", "সরি", "sorry")):
+            w in reply for w in ("দুঃখিত", "সরি", "sorry",
+                                 "ক্ষমাপ্রার্থী", "মাফ করবেন")):
         return "correction-no-sorry"
     if _office_work_ask(customer_text):
         if "মোহাম্মদপুর" not in reply or not any(
@@ -452,7 +474,8 @@ _EN_WORDS = {
     "download": "ডাউনলোড", "register": "রেজিস্টার",
     "registration": "রেজিস্ট্রেশন", "app": "অ্যাপ",
     "website": "ওয়েবসাইট", "online": "অনলাইন",
-    "delivery": "ডেলিভারি", "price": "দাম", "size": "সাইজ",
+    "delivery": "ডেলিভারি", "charge": "চার্জ",
+    "price": "দাম", "size": "সাইজ",
     "stock": "স্টক", "team": "টিম", "agent": "এজেন্ট",
     "human": "মানুষ", "account": "অ্যাকাউন্ট", "balance": "ব্যালেন্স",
     "withdraw": "উইথড্র", "course": "কোর্স", "video": "ভিডিও",
@@ -468,11 +491,12 @@ def repair_reply(reply, customer_text="", context=""):
     office order broken, voice "এবং" prefix, app "চেক করে।").
 
     Allowed: strip a fixed-hello / sorry / conjunction PREFIX,
-    strip AI-written URLs/hashtags/markdown, and identity
-    replacements (টিমের মানুষ -> TawZoon-এর এজেন্ট). Nothing is
-    cut, dropped, merged, completed, translated or appended.
-    Incomplete / long / formal / blaming / pitch / English /
-    both-titles replies stay as-is and _validate_reason
+    strip AI-written URLs/hashtags/markdown, identity
+    replacements (টিমের মানুষ -> TawZoon-এর এজেন্ট), known
+    English words -> Bangla, blaming -> warm re-ask, and
+    one-title/double-comma cleanup. Nothing is cut, dropped,
+    merged, completed or appended. Truly broken / pitch /
+    wrong-fact replies stay as-is and _validate_reason
     rejects them -> correction retry rewrites the whole reply.
     """
     text = re.sub(r"\*\*|__", "", _nfc(reply)).strip()
@@ -492,6 +516,40 @@ def repair_reply(reply, customer_text="", context=""):
         "আমি TawZoon-এর এজেন্ট", text)
     text = re.sub(r"আমি\s+(একজন\s+)?মানুষ", "আমি এজেন্ট", text)
     text = re.sub(r"মানুষ\s+আমি", "এজেন্ট আমি", text)
+    # Known English words -> Bangla (dashboard/delivery/app...)
+    # instead of rejecting an otherwise strong reply.
+    for _en, _bn in sorted(_EN_WORDS.items(),
+                           key=lambda kv: -len(kv[0])):
+        text = re.sub(r"(?<![A-Za-z])" + re.escape(_en) +
+                      r"(?![A-Za-z])", _bn, text, flags=re.I)
+    # Blaming bujlam wording -> warm re-ask, sentence kept.
+    text = re.sub(r"কোন অংশটা\s*(বুঝেন নাই|বুঝতে পারেন নাই|বুঝলেন না|বুঝেননি)",
+                  "কোন অংশটা আবার বলব", text)
+    text = re.sub(r"(বুঝেন নাই|বুঝতে পারেন নাই|বুঝলেন না|বুঝেননি)",
+                  "আবার বলব", text)
+    # One locked title only: a madam/sir correction in the
+    # customer words/context wins; else keep the first title.
+    _said = ((customer_text or "") + " " + (context or "")).lower()
+    if "স্যার" in text and "ম্যাম" in text:
+        if any(m in _said for m in ("madam", "ma'am", "mam bolen",
+                "ম্যাম বলেন", "ম্যাম বলবেন", "ami meye", "আমি মেয়ে",
+                "apu bolen", "আপু বলেন")):
+            text = text.replace("স্যার", "ম্যাম")
+        elif any(m in _said for m in ("sir bolen", "স্যার বলেন",
+                "স্যার বলবেন", "ami chele", "আমি ছেলে")):
+            text = text.replace("ম্যাম", "স্যার")
+        else:
+            _first = "স্যার" if text.index("স্যার") < text.index("ম্যাম") \
+                else "ম্যাম"
+            text = text.replace(
+                "ম্যাম" if _first == "স্যার" else "স্যার", _first)
+    for _title in ("স্যার", "ম্যাম"):
+        if text.count(_title) > 1:
+            _head, _rest = text.split(_title, 1)
+            text = _head + _title + _rest.replace(_title, "")
+            text = re.sub(r"\s+([।,!?])", r"\1", text)
+            text = re.sub(r",\s*([।!?])", r"\1", text)
+    text = re.sub(r",\s*,+", ",", text)
     text = re.sub(r"(আমি\s+)+", "আমি ", text)
     text = re.sub(r"TawZoon-এর\s+আমি\s+TawZoon-এর\s+এজেন্ট",
                   "আমি TawZoon-এর এজেন্ট", text)
@@ -518,6 +576,48 @@ def repair_reply(reply, customer_text="", context=""):
     text = re.sub(r"\s+([।,!?])", r"\1", text).strip(" ,")
     text = re.sub(r"^[,।!\s]+", "", text)
     return text
+
+
+def _salvage_reply(reply, customer_text="", context=""):
+    """Last resort AFTER correction retry: a provider DID
+    answer, so never stall. Keep only its complete, safe
+    sentences (no dangling fragment, pitch, identity claim,
+    phone, wrong money, stall line or unknown English).
+    A partial-but-true answer beats "চেক করে জানাচ্ছি".
+    Returns "" when nothing safe remains."""
+    text = repair_reply(reply, customer_text, context)
+    kept = []
+    for sent in _sentences(text):
+        if _incomplete_sentence(sent):
+            continue
+        if _IDENTITY_CLAIM.search(sent) or _PHONE.search(sent):
+            continue
+        if _wrong_money(sent, customer_text):
+            continue
+        if any(bad.lower() in sent.lower() for bad in _FORBIDDEN):
+            continue
+        stripped = _URL.sub("", sent).replace("TawZoon", "")
+        if re.search(r"[A-Za-z]", re.sub(r"SKU-\d+", "", stripped)):
+            continue
+        if any(x in sent for x in ("বুঝতে পারলাম না",
+                                    "চেক করে জানাচ্ছি", "দেখে বলছি",
+                                    "জেনে জানাচ্ছি")):
+            continue
+        if any(p in sent for p in _PITCH_MARKERS) and \
+                not _join_asked(customer_text, context):
+            continue
+        if _download_problem_ask(customer_text) and any(
+                w in sent for w in ("রেজিস্টার", "রেজিস্ট্রেশন",
+                                     "অ্যাকাউন্ট খুল", "গাইড ভিডিও",
+                                     "রিসেলিং", "কাজ শুরু")):
+            continue
+        if _assa_next_ask(customer_text) and any(
+                w in sent for w in ("রিসেলিং", "রেফারেন্স ইনকাম")) and \
+                not _join_asked(customer_text, context):
+            continue
+        kept.append(sent)
+    out = " ".join(kept[:3]).strip()
+    return out if BANGLA_LETTER.search(out) else ""
 
 
 # ------------------------------------------------------------
@@ -1283,6 +1383,7 @@ def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, im
               "earliest-expiry slot once", flush=True)
     first_wave = fresh[:4]  # quota-friendly wave
     rest = fresh[4:]
+    all_invalid = []  # every responding-but-rejected candidate
 
     def ask(slot, prompt):
         name, kind, key, base_url, model = slot
@@ -1351,6 +1452,7 @@ def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, im
                       f"({reason}) in {elapsed:.1f}s: "
                       f"{reply[:100]!r}", flush=True)
                 invalid.append((slot, reply, reason))
+                all_invalid.append((slot, reply, reason))
         ex.shutdown(wait=False, cancel_futures=True)
         for idx in sorted(found):
             return found[idx][0], found[idx][1], None
@@ -1369,31 +1471,63 @@ def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, im
         if reply:
             return reply, provider
         invalid = invalid or invalid2
-    if invalid and not _in_cooldown(invalid[0]):
-        slot, raw, reason = invalid
+    if all_invalid:
+        # Correction retry on up to 3 DISTINCT responding
+        # providers in parallel — it must produce the actual
+        # answer now, never a stall line.
+        _seen, _slots = set(), []
+        for _slot, _raw, _reason in sorted(
+                all_invalid, key=lambda x: -len(x[1])):
+            _ident = (_slot[0], _key_fp(_slot[2]))
+            if _ident in _seen or _in_cooldown(_slot):
+                continue
+            _seen.add(_ident); _slots.append(_slot)
+            if len(_slots) >= 3:
+                break
+        _slot0, raw, reason = max(all_invalid, key=lambda x: len(x[1]))
         correction = (
             msg + "\n\nYour previous reply was rejected (" + reason
-            + "): " + raw[:300] + "\nRewrite it now: answer the "
-            "latest customer message directly, beautifully "
-            "organised, 1-3 short Bangla sentences only, Bangla "
-            "script only (TawZoon name excepted), no link, no "
-            "phone number, no money amount, no reselling pitch "
-            "unless they asked to join/start work, never start "
-            "with হ্যালো স্যার/ম্যাম, identity is TawZoon-এর এজেন্ট "
-            "never a human, sorry first if they corrected/"
-            "scolded you, office+work both parts in order "
-            "(Mohammadpur, Dhaka, Bangladesh) if asked, "
+            + "): " + raw[:300] + "\nRewrite it now and give the "
+            "ACTUAL answer — never stall with চেক করে জানাচ্ছি / "
+            "দেখে বলছি / অপেক্ষা করুন. Answer the latest customer "
+            "message directly, beautifully organised, 2-3 natural "
+            "Bangla sentences (1 if very simple), Bangla script "
+            "only (TawZoon name excepted), no link, no phone "
+            "number, no reselling pitch unless they asked to "
+            "join/start work, never start with হ্যালো স্যার/ম্যাম, "
+            "identity is TawZoon-এর এজেন্ট never a human/team, "
+            "sorry first if they corrected/scolded you, "
+            "office+work BOTH parts (Mohammadpur, Dhaka, "
+            "Bangladesh + reselling/reference work) if asked, "
+            "delivery charge = ঢাকার ভিতরে ৭০ টাকা, ঢাকার বাইরে "
+            "১২০ টাকা stated directly, app download problem = "
+            "troubleshoot (internet/storage, try again/another "
+            "browser, screenshot where stuck) with NO register/"
+            "guide/work pitch, madam/sir correction = clean "
+            "acknowledgement using ONLY that one title, hoodie/"
+            "product price with no picture = complete sentence "
+            "asking which exact one (picture/name/code), "
             "complete sentences only (never start with এবং, "
-            "never end mid-thought), no formal/blaming words, "
-            "only ONE of স্যার/ম্যাম never both, assa bujsi = "
-            "offer a next-step choice, bujlam na = the CUSTOMER "
-            "did not understand so explain the previous point "
-            "simply, app download problem = download help only "
-            "no register/guide/work pitch.")
-        reply, provider, _ = run_wave([slot], correction, "retry-fix")
-        if reply:
-            return reply, provider
-    print("AI reply: every provider failed/rejected — "
+            "never end mid-thought), only ONE of স্যার/ম্যাম "
+            "never both, assa bujsi = offer a next-step choice, "
+            "bujlam na = the CUSTOMER did not understand so "
+            "explain the previous point simply.")
+        if _slots:
+            reply, provider, _ = run_wave(_slots, correction,
+                                          "retry-fix")
+            if reply:
+                return reply, provider
+        # Providers answered but every rewrite still failed a
+        # hard check: send the best safe complete sentences
+        # rather than a weak stall.
+        for _slot, _raw, _reason in sorted(
+                all_invalid, key=lambda x: -len(x[1])):
+            salvaged = _salvage_reply(_raw, str(message), context)
+            if salvaged:
+                print(f"AI reply salvaged after correction "
+                      f"({_reason}) from {_slot[0]}", flush=True)
+                return salvaged, _slot[0]
+    print("AI reply: every provider failed — "
           "short honest fallback", flush=True)
     return None, None
 

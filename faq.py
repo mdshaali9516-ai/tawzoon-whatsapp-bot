@@ -15,7 +15,8 @@
 #      the customer is already talking on WhatsApp.
 #    - Moderator not needed now -> offer reselling/reference.
 #    - Team work coming very soon, not now.
-#    - Never invent prices, delivery charge/time, or office.
+#    - Never invent prices/delivery time/office. Delivery
+#      charge is known: inside Dhaka 70, outside 120 taka.
 #    - Never say a number of resellers.
 #    - Never give a recruitment form link.
 #    - Sound human, never mention AI/bot.
@@ -168,9 +169,14 @@ _INTENT_KEYWORDS = [
         "না নিলে কী", "customer na nile", "কাস্টমার না নিলে",
         "refuse korle", "delivery charge ke dibe", "ডেলিভারি চার্জ কে দিবে",
     ]),
+    ("delivery_charge", [
+        "delivery charge", "ডেলিভারি চার্জ", "delivery cost",
+        "ডেলিভারি খরচ", "charge koto", "চার্জ কত",
+        "dhakar vitore charge", "dhakar baire charge",
+    ]),
     ("product_price", [
         "দাম কত", "dam koto", "দাম", "price", "প্রাইস", "মূল্য", "কত টাকা",
-        "showroom", "শোরুম", "delivery charge", "ডেলিভারি চার্জ",
+        "showroom", "শোরুম",
         "কিনতে চাই", "kinte chai",
     ]),
     ("kaj_reseller", [
@@ -305,14 +311,16 @@ _REPLIES = {
         "কোন ধাপে আটকে গেলে স্ক্রিনশট পাঠাবেন, আমি দেখে বুঝিয়ে দেব।"
     ),
     "download_help": (
-        "আচ্ছা, অ্যাপটা এই লিংক থেকে ডাউনলোড করুন:\n"
-        f"📥 {DOWNLOAD_LINK}\n\n"
-        "ডাউনলোডের পর অ্যাকাউন্ট না থাকলে এখান থেকে খুলে নিন:\n"
-        f"📝 {REGISTER_LINK}\n\n"
-        "আর গাইড ভিডিওটা দেখলে পুরোটা বুঝে যাবেন:\n"
-        f"🎬 {GUIDE_LINK}\n\n"
-        "এরপরও ডাউনলোড না হলে কোন জায়গায় আটকাচ্ছে স্ক্রিনশট পাঠাবেন, "
-        "দেখে বলছি।"
+        "আচ্ছা, আগে ফোনের ইন্টারনেট আর স্টোরেজে জায়গা আছে কিনা "
+        "একটু দেখে নিন, তারপর নিচের লিংক থেকে আবার ডাউনলোড করে "
+        "দেখুন। তবু না হলে অন্য ব্রাউজার দিয়ে চেষ্টা করুন, আর কোন "
+        "জায়গায় আটকাচ্ছে সেটার স্ক্রিনশট পাঠালে ঠিকটা বলে দিচ্ছি।\n"
+        + DOWNLOAD_LINK
+    ),
+    "delivery_charge": (
+        "ঢাকার ভিতরে ডেলিভারি চার্জ ৭০ টাকা, আর ঢাকার বাইরে "
+        "১২০ টাকা। অর্ডারের সময় ঠিকানাটা দিলেই মোট হিসাবটা "
+        "পরিষ্কার দেখতে পারবেন।"
     ),
     "reference": (
         "হ্যাঁ, রেফারেন্স ইনকাম-এর সুযোগ আছে। 😊 আপনার রেফারেন্সে "
