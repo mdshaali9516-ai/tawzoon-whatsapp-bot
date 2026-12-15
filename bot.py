@@ -12,6 +12,7 @@ import hmac
 import os
 import re
 import sys
+import threading
 import time
 from collections import deque
 
@@ -20,7 +21,8 @@ from dotenv import load_dotenv
 from flask import Flask, request
 
 from ai import get_ai_reply, extract_product_query_from_image
-from product_search import (FALLBACK_REPLY as PRODUCT_FALLBACK,
+from product_search import (EXACT_NOT_FOUND_REPLY,
+                            FALLBACK_REPLY as PRODUCT_FALLBACK,
                             INVALID_SKU_REPLY, extract_sku,
                             format_product_reply, is_likely_product_query,
                             search_live_product, search_live_product_result,
@@ -48,6 +50,13 @@ RECENT_IMAGE_TTL = 600  # 10 minutes
 RECENT_TRIGGERS = {}  # (wa_id, kind, digest) -> expiry
 IMAGE_DEDUPE_TTL = 120
 TEXT_DEDUPE_TTL = 30
+# One product reply per sender per short window, whatever the
+# source: picture event + follow-up "ata ase" must not send the
+# identical product reply twice.
+RECENT_PRODUCT_REPLIES = {}  # wa_id -> (key, expiry)
+PRODUCT_REPLY_DEDUPE_TTL = 120
+_SENDER_LOCKS = {}
+_SENDER_LOCKS_GUARD = threading.Lock()
 
 app = Flask(__name__)
 
@@ -193,7 +202,18 @@ def _is_duplicate_trigger(sender, kind, digest, ttl):
     return False
 
 
+def _sender_lock(sender):
+    with _SENDER_LOCKS_GUARD:
+        return _SENDER_LOCKS.setdefault(sender, threading.Lock())
+
+
 def handle_message(message, profile_name="", contact_wa_id=None):
+    sender = str(message.get("from") or contact_wa_id or "")
+    with _sender_lock(sender):
+        _handle_message_locked(message, profile_name, contact_wa_id)
+
+
+def _handle_message_locked(message, profile_name="", contact_wa_id=None):
     print(f"Handle message type={message.get('type')}", flush=True)
     sender = str(message.get("from") or contact_wa_id or "")
     if not sender or already_seen(message.get("id")):
@@ -283,6 +303,26 @@ https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
     elif "assalamu" in low or "salam" in low or "আসসালামু" in text or "সালাম" in text:
         reply = "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ। কেমন আছেন? TawZoon নিয়ে কি জানতে চান?"
 
+    # Suppress a second identical product reply within 2 minutes
+    # (picture + "ata ase", re-sent picture, repeated follow-up).
+    product_key = None
+    m = re.search(r"\?product=(SKU-[A-Z0-9-]+)", reply)
+    if m:
+        product_key = m.group(1)
+    elif reply.strip() in (PRODUCT_FALLBACK.strip(),
+                           EXACT_NOT_FOUND_REPLY.strip(),
+                           INVALID_SKU_REPLY.strip()):
+        product_key = "reply:" + hashlib.sha256(
+            reply.strip().encode()).hexdigest()
+    if product_key:
+        now = time.time()
+        prev_key, prev_expiry = RECENT_PRODUCT_REPLIES.get(sender, (None, 0))
+        if prev_key == product_key and prev_expiry > now:
+            print("Identical product reply already sent — suppress duplicate.",
+                  flush=True)
+            return
+        RECENT_PRODUCT_REPLIES[sender] = (product_key,
+                                          now + PRODUCT_REPLY_DEDUPE_TTL)
     print("Sending reply...", flush=True)
     reply=re.sub(r"01337176925","",reply)
     if reply.startswith("ওয়ালাইকুমুস সালাম") or "whatsapp.com/channel" in reply:
@@ -382,17 +422,13 @@ def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None)
         status, product, keywords = visual_search_live(image_bytes, image_mime)
         if status == "found" and product:
             return format_product_reply(product)
-        for candidate in keywords + [text]:
-            if candidate and is_likely_product_query(candidate):
-                status, product = search_live_product_result(candidate)
-                if status == "found" and product:
-                    return format_product_reply(product)
-        query = extract_product_query_from_image(
-            image_bytes=image_bytes, image_mime=image_mime, caption=text)
-        if query:
-            status, product = search_live_product_result(query)
-            if status == "found" and product:
-                return format_product_reply(product)
+        # STRICT: detected keywords / vision-extracted names must
+        # never claim a similar product as the pictured one. If the
+        # site visual search did not verify an exact match, the
+        # honest answer is exact-not-found (caption SKU above is
+        # the only other exact route).
+        if status == "not_found":
+            return EXACT_NOT_FOUND_REPLY
         return PRODUCT_FALLBACK
     if sku:
         status, product = search_live_product_result(text)

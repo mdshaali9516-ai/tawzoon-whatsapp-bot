@@ -36,6 +36,10 @@ FALLBACK_REPLY = (
     "প্রোডাক্টের ছবি দিয়ে সার্চ করে সব ডিটেইলস দেখতে পারবেন:\n"
     + TAWZOON_SITE
 )
+EXACT_NOT_FOUND_REPLY = (
+    "এই ছবির exact প্রোডাক্টটা TawZoon-এ পাই নাই। "
+    "সব প্রোডাক্ট এখানে দেখতে পারবেন:\n" + TAWZOON_SITE
+)
 INVALID_SKU_REPLY = (
     "এই কোডে কোনো প্রোডাক্ট পাওয়া যায়নি। কোডটা আবার দেখে "
     "সঠিক কোডটা পাঠাবেন?\n" + TAWZOON_SITE
@@ -217,7 +221,6 @@ def normalise_product(product):
         "sku": sku_text,
         "id": str(product.get("id") or "").strip(),
         "price": _field(product, "sellingPrice", "sale_price", "price"),
-        "regular_price": _field(product, "regularPrice", "regular_price"),
         "stock": _field(product, "stockQuantity", "stock", "quantity"),
         "stock_status": str(product.get("stockStatus") or "").strip(),
         "sizes": _sizes(product),
@@ -398,19 +401,31 @@ def visual_search_live(image_bytes, image_mime="image/jpeg"):
     matches = payload.get("matchedProducts") or []
     if not matches:
         return "not_found", None, keywords
-    top = normalise_product(matches[0])
-    if not top:
+    # STRICT exact rule: a similar/low-score product must never be
+    # presented as found. Only isExactMatch or score >=85 counts,
+    # and even then the product must verify on the detail endpoint
+    # with the same code before it may be claimed.
+    for raw in matches:
+        top = normalise_product(raw)
+        if not top or not top.get("sku"):
+            continue
+        score = top.get("match_score")
+        try:
+            score = float(score)
+        except (TypeError, ValueError):
+            score = None
+        if not (top.get("is_exact_match") is True
+                or (score is not None and score >= 85)):
+            continue
+        status, detail = fetch_product_detail(top["sku"])
+        if status == "found" and detail and detail.get("sku") \
+                and detail["sku"].upper() == top["sku"].upper():
+            detail["match_score"] = score
+            detail["is_exact_match"] = top.get("is_exact_match")
+            return "found", detail, keywords
+        # Exact-flagged but unverifiable (deleted/inactive/mismatch):
+        # do not claim it, and do not fall through to a similar one.
         return "not_found", None, keywords
-    score = top.get("match_score")
-    if top.get("is_exact_match") or (isinstance(score, (int, float)) and score >= 85):
-        # Re-read the detail record so price/stock are current.
-        if top.get("sku"):
-            status, detail = fetch_product_detail(top["sku"])
-            if status == "found" and detail:
-                detail["match_score"] = score
-                detail["is_exact_match"] = top.get("is_exact_match")
-                return "found", detail, keywords
-        return "found", top, keywords
     return "not_found", None, keywords
 
 
@@ -425,11 +440,10 @@ def format_product_reply(product):
         bits.append(f"কোড: {product['sku']}")
     reply = "প্রোডাক্টটা পেয়েছি: " + ", ".join(bits) + "।"
     details = []
+    # Sha Ali rule: selling price ONLY — never wholesale/original/
+    # previous price in a product reply.
     if product.get("price") not in (None, ""):
         details.append(f"দাম: {product['price']} টাকা")
-    regular = product.get("regular_price")
-    if regular not in (None, "") and str(regular) != str(product.get("price")):
-        details.append(f"আগের দাম: {regular} টাকা")
     status = (product.get("stock_status") or "").lower()
     if status == "in_stock":
         details.append("স্টক আছে")
@@ -439,8 +453,6 @@ def format_product_reply(product):
         details.append(f"স্টক: {product['stock']}")
     if product.get("sizes"):
         details.append("সাইজ: " + ", ".join(product["sizes"]))
-    if product.get("colors"):
-        details.append("কালার: " + ", ".join(product["colors"]))
     if details:
         reply += " " + ", ".join(details) + "।"
     reply += "\n" + (product.get("url") or TAWZOON_SITE)

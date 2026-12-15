@@ -173,7 +173,7 @@ check("image visual exact match", r and "North Face Hoodie" in r[0][1] and "?pro
 bot.visual_search_live = lambda b, m=None: ("not_found", None, [])
 bot.extract_product_query_from_image = lambda **k: "Pure Cotton full Sleeve Check Shirt"
 r = send(payload(mtype="image", extra={"image": {"id": "m3", "caption": ""}}, wa="8801700000311", name="Rahim"))
-check("image vision-query exact", r and "?product=SKU-19772" in r[0][1], r)
+check("image vision name never claims similar", r and "exact প্রোডাক্টটা" in r[0][1] and "পাই নাই" in r[0][1] and "?product=" not in r[0][1], r)
 bot.extract_product_query_from_image = lambda **k: "unknown thing"
 r = send(payload(mtype="image", extra={"image": {"id": "m4", "caption": ""}}, wa="8801700000305", name="Rahim"))
 check("image no-match fallback", r and "tawzoon.ai.studio/" in r[0][1] and "?product=" not in r[0][1], r)
@@ -212,7 +212,7 @@ r = send(payload("ata ase", wa="8801700000500", name="Rahim"))
 check("follow-up ata ase finds last picture", r and "?product=SKU-32633" in r[0][1]
       and "North Face Hoodie" in r[0][1], r)
 r = send(payload("eta ache?", wa="8801700000500", name="Rahim"))
-check("follow-up eta ache finds last picture", r and "?product=SKU-32633" in r[0][1], r)
+check("follow-up eta ache identical reply suppressed", len(r) == 0, r)
 # no recent picture -> follow-up must not invent a product
 r = send(payload("ata ase", wa="8801700000501", name="Rahim"))
 check("ata ase no picture no product", not r or "?product=" not in r[0][1], r)
@@ -230,6 +230,51 @@ check("same picture other sender replies", len(send(img("dup1", "8801700000503")
 check("text first reply", len(send(payload("dashboard link den", wa="8801700000504", name="Rahim"))) == 1)
 check("same text again deduped", len(send(payload("dashboard link den", wa="8801700000504", name="Rahim"))) == 0)
 check("follow-up repeat deduped", len(send(payload("ata ase", wa="8801700000500", name="Rahim"))) == 0)
+
+
+# --- strict exact picture rule + selling-price-only + one reply ---
+_reply = product_search.format_product_reply(
+    dict(product_search.normalise_product(CATALOG[1]), regular_price=941))
+check("product reply selling price only", "800" in _reply and "SKU-32633" in _reply
+      and "?product=SKU-32633" in _reply and "আগের দাম" not in _reply
+      and "941" not in _reply and "765" not in _reply, _reply)
+
+class _Resp:
+    status_code = 200
+    def __init__(self, payload): self._p = payload
+    def json(self): return self._p
+_orig_post, _orig_detail = product_search.requests.post, product_search.fetch_product_detail
+def _visual(score, exact):
+    product_search.requests.post = lambda *a, **k: _Resp(
+        {"detectedItem": {"keywords": ["hoodie"]},
+         "matchedProducts": [{"product": CATALOG[1], "matchScore": score,
+                              "isExactMatch": exact}]})
+    return product_search.visual_search_live(b"img", "image/jpeg")
+product_search.fetch_product_detail = lambda code: ("found", product_search.normalise_product(CATALOG[1]))
+check("low-score similar rejected", _visual(60, False)[0] == "not_found")
+check("score 84 similar rejected", _visual(84, False)[0] == "not_found")
+check("score >=85 verified found", _visual(90, False)[0] == "found")
+product_search.fetch_product_detail = lambda code: ("not_found", None)
+check("exact flag but unverified rejected", _visual(99, True)[0] == "not_found")
+product_search.requests.post, product_search.fetch_product_detail = _orig_post, _orig_detail
+
+# picture + "ata ase" = ONE reply total, selling price only
+bot.fetch_image_bytes = lambda mid: (b"hoodie-" + str(mid).encode(), "image/jpeg")
+bot.visual_search_live = lambda b, m=None: ("found", product_search.normalise_product(CATALOG[1]), ["SKU-32633"])
+r1 = send(payload(mtype="image", extra={"image": {"id": "one1", "caption": ""}},
+                  wa="8801700000600", name="Rahim"))
+r2 = send(payload("ata ase", wa="8801700000600", name="Rahim"))
+check("picture+ata ase one reply total", len(r1) == 1 and len(r2) == 0, (r1, r2))
+check("live product reply no previous price", r1 and "800" in r1[0][1]
+      and "আগের দাম" not in r1[0][1] and "941" not in r1[0][1], r1)
+# pictured product not in TawZoon: exact-not-found, never another product
+bot.visual_search_live = lambda b, m=None: ("not_found", None, ["hoodie"])
+bot.extract_product_query_from_image = lambda **k: "Premium Stylish North Face Hoodie"
+r = send(payload(mtype="image", extra={"image": {"id": "notin1", "caption": "eta ache?"}},
+                 wa="8801700000601", name="Rahim"))
+check("not-in-tawzoon picture exact-not-found", r and "পাই নাই" in r[0][1]
+      and "?product=" not in r[0][1] and "North Face" not in r[0][1]
+      and "tawzoon.ai.studio/" in r[0][1], r)
 
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
