@@ -1401,6 +1401,28 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
     return {}
 
 
+def classify_clear_nonproduct_picture(image_bytes=None,
+                                      image_mime=None, caption=""):
+    """Second-eye gate after exact visual search found no
+    exact product and first OCR read nothing. Structured
+    re-read only: returns the extraction ONLY for a clear
+    text/chat, logo/brand or app screen with visible text
+    and no sellable-product evidence. Product/other/empty
+    (sellable or unclear) returns None, so the caller keeps
+    exact-not-found and never sends a generic collection
+    reply for an absent item."""
+    info = extract_screenshot_product_info(
+        image_bytes=image_bytes, image_mime=image_mime,
+        caption=caption) or {}
+    if info.get("kind") in ("text", "logo", "app_ui") \
+            and str(info.get("visible_text") or "").strip() \
+            and not info.get("sku") and not info.get("name") \
+            and not info.get("candidates") \
+            and not info.get("ambiguous"):
+        return info
+    return None
+
+
 def extract_product_query_from_image(image_bytes=None, image_mime=None, caption=""):
     """Back-compat wrapper: visible SKU/name query, or ''."""
     info = extract_screenshot_product_info(image_bytes, image_mime, caption)

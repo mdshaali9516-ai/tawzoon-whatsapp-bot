@@ -22,6 +22,7 @@ from dotenv import load_dotenv
 from flask import Flask, request
 
 from ai import (get_ai_reply, extract_screenshot_product_info,
+                classify_clear_nonproduct_picture,
                 transcribe_audio, DELIVERY_CHARGE_REPLY,
                 _delivery_charge_ask, _delivery_charge_complete)
 from product_search import (EXACT_NOT_FOUND_REPLY,
@@ -1197,6 +1198,20 @@ def _voice_fail_reply(sender):
 def _voice_fail_reset(sender):
     VOICE_FAILS.pop(sender, None)
 
+def _clear_nonproduct_info(info):
+    """Second-eye AI gate: ONLY a clearly read text/chat,
+    logo/brand or app screen, with visible text and no
+    sellable-product evidence. kind=other/empty/product is
+    never clear — a sellable item must stay on the exact
+    visual path (exact match or exact-not-found)."""
+    info = info or {}
+    return (info.get("kind") in ("text", "logo", "app_ui")
+            and bool(str(info.get("visible_text") or "").strip())
+            and not info.get("sku") and not info.get("name")
+            and not info.get("candidates")
+            and not info.get("ambiguous"))
+
+
 def _find_product_reply(text, has_image=False, image_bytes=None, image_mime=None):
     """Exact live product reply, invalid-code reply, fallback, or None.
 
@@ -1205,11 +1220,15 @@ def _find_product_reply(text, has_image=False, image_bytes=None, image_mime=None
     2. vision OCR of the screenshot — visible SKU first, then the
        visible exact title (main product; several products with no
        clear main one -> ask which, never guess);
-    3. site visual search, exact match only.
-    A similar product is never claimed at any step. An app/other
-    screenshot (no product for sale) returns (None, info) so the
-    AI layer answers from the screenshot text + caption. A text/
-    comment/chat screenshot NEVER gets exact-product-not-found.
+    3. site visual search, exact match only — it runs and
+       wins BEFORE any second-eye AI answer, even when OCR
+       misread a product screenshot as text/logo/other.
+    A similar product is never claimed at any step. Only a
+    CLEAR text/chat/logo/app screenshot (visible text, no
+    sellable item) returns (None, info) for the AI layer,
+    and only after visual search found no exact product.
+    Sellable/unclear pictures stay exact-or-exact-not-found,
+    never a generic collection reply.
     Returns (reply_or_None, screenshot_info_or_None).
     Name/SKU/plain digits/link text: live public product endpoints.
     None = not a product query; normal FAQ/AI flow continues.
@@ -1232,18 +1251,15 @@ def _find_product_reply(text, has_image=False, image_bytes=None, image_mime=None
         info = extract_screenshot_product_info(
             image_bytes=image_bytes, image_mime=image_mime,
             caption=text) or {}
-        if info.get("kind") in ("text", "app_ui", "logo", "other"):
-            # Comment/chat/text/app screenshot, no product for
-            # sale shown (Skyline live: Facebook replies thread +
-            # "কি প্রোডাক্ট আছে" got exact-not-found). Never visual
-            # search, never exact-not-found: AI answers from the
-            # screenshot text + caption. Only a visible SKU code
-            # in the text still gets its exact product reply.
-            if info.get("sku"):
-                reply = _strict_sku_reply(info["sku"])
-                if reply:
-                    return reply, None
-            return None, info
+        if info.get("kind") in ("text", "app_ui", "logo", "other") \
+                and info.get("sku"):
+            # A visible SKU code in screenshot text still gets
+            # its exact product reply first.
+            reply = _strict_sku_reply(info["sku"])
+            if reply:
+                return reply, None
+            # Misread/unknown code: exact visual search below
+            # decides; no generic AI answer for a coded item.
         if info.get("ambiguous"):
             cand_skus = {c["sku"] for c in info.get("candidates") or []
                           if c.get("sku")}
@@ -1272,9 +1288,21 @@ def _find_product_reply(text, has_image=False, image_bytes=None, image_mime=None
                 return reply, None
         status, product, keywords = visual_search_live(image_bytes, image_mime)
         if status == "found" and product:
+            # Exact visual match wins over every OCR/second-eye
+            # reading (live regression: product screenshot got
+            # a generic hoodie reply, no SKU-34696/755).
             return format_product_reply(product), None
+        if _clear_nonproduct_info(info):
+            # Visual found no exact product AND OCR clearly
+            # read a text/chat/logo/app screen (Skyline):
+            # second-eye AI answers from that context.
+            return None, info
         # STRICT: detected keywords / extracted names must never
-        # claim a similar product as the pictured one.
+        # claim a similar product, and a sellable/unclear item
+        # (product/other/empty OCR, e.g. absent drone) never
+        # gets a generic "available/collection" AI reply.
+        if not info.get("kind"):
+            info = dict(info); info["second_eye_needed"] = True
         if status == "not_found":
             return EXACT_NOT_FOUND_REPLY, info
         return PRODUCT_FALLBACK, info
@@ -1597,39 +1625,24 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
     product_reply, shot_info = _find_product_reply(
         text, has_image=has_image, image_bytes=image_bytes,
         image_mime=image_mime)
-    if product_reply and has_image and not shot_info \
-            and product_reply in (EXACT_NOT_FOUND_REPLY,
-                                  PRODUCT_FALLBACK):
-        # Second eye: screenshot OCR read NOTHING at all (every
-        # vision slot failed), so we do not know this is a
-        # product — a logo/text/chat picture must not get
-        # exact-not-found. AI looks at the picture itself: a
-        # sellable product item -> PRODUCT_ONLY token and the
-        # exact reply stands (absent product unchanged); a
-        # logo/text/chat/scene -> answer from what it reads.
-        eye_reply, _eye_provider = get_ai_reply(
-            "Look at this customer picture with your eyes. If it "
-            "shows a sellable product item itself (a product "
-            "photo or a product page/post), reply with exactly "
-            "PRODUCT_ONLY and nothing else. Otherwise (logo/"
-            "brand mark, comment/chat/text screenshot, app "
-            "screen, document, person, scene) read ALL visible "
-            "text/logo/context in it and answer the customer "
-            "caption in Bangla, short and natural, from what "
-            "you see. Never invent a product, price, SKU or "
-            "link, and never say an exact product was not "
-            "found.\nCustomer caption: "
-            + (text or "(no caption)"),
+    if product_reply and has_image and (shot_info or {}).get(
+            "second_eye_needed") and product_reply in (
+            EXACT_NOT_FOUND_REPLY, PRODUCT_FALLBACK):
+        # OCR read nothing and exact visual search already ran
+        # without an exact win. Second eye is a STRUCTURED
+        # classification only: it may open the AI answer path
+        # solely for a clear text/chat/logo/app picture. A
+        # sellable/unclear item (or any free-form generic
+        # reply) keeps exact-not-found — never "collection
+        # available" for an absent product.
+        clear = classify_clear_nonproduct_picture(
             image_bytes=image_bytes, image_mime=image_mime,
-            context=context)
-        eye = (eye_reply or "").strip()
-        if eye and "PRODUCT_ONLY" not in eye.upper() \
-                and "SKU-" not in eye.upper() \
-                and "?product=" not in eye:
-            print("Answered by second-eye vision (OCR empty).",
+            caption=text)
+        if _clear_nonproduct_info(clear):
+            print("Second eye: clear text/logo/chat picture.",
                   flush=True)
-            return _with_links(eye, detect_intent(text, has_image=True),
-                               text, context)
+            shot_info = clear
+            product_reply = None
     if product_reply:
         return product_reply
     intent = detect_intent(text, has_image=has_image)

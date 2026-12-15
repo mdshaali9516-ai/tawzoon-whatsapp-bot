@@ -71,6 +71,7 @@ bot.get_ai_reply = _mock_ai_understand
 
 bot.fetch_image_bytes = lambda mid: (b"fakejpg", "image/jpeg")
 bot.extract_screenshot_product_info = lambda **k: {}
+bot.classify_clear_nonproduct_picture = lambda **k: None
 
 client = bot.app.test_client()
 n = [0]
@@ -1889,9 +1890,9 @@ def _sky_ai(text,context="",**k):
             "পাইকারি রেটে নিয়ে রিসেলিংও করতে পারবেন।","mock")
 bot.get_ai_reply=_sky_ai
 r=shot("sky1","8801700011001","কি প্রোডাক্ট আছে আপনাদের?")
-check("Skyline comment screenshot AI context, no exact-not-found",
+check("Skyline visual first, then AI context, no exact-not-found",
       r and "পাই নাই" not in r[0][1] and "ক্যাটাগরি" in r[0][1]
-      and "রিসেলিং" in r[0][1] and not _visual_calls, r)
+      and "রিসেলিং" in r[0][1] and _visual_calls, r)
 check("Skyline AI got screenshot text + caption",
       _ai_seen and "কাজ করতে আগ্রহী" in _ai_seen[-1]
       and "কি প্রোডাক্ট আছে আপনাদের?" in _ai_seen[-1]
@@ -1907,14 +1908,16 @@ bot.extract_screenshot_product_info=lambda **k:{
     "candidates":[],"visible_text":"Rahim: kalke dekha hobe. Karim: thik ache."}
 bot.get_ai_reply=lambda text,context="",**k:(
     "স্ক্রিনশটে কালকে দেখা হওয়ার কথা বলা আছে।","mock")
+_visual_calls.clear()
 r=shot("sky2","8801700011002","eta ki?")
-check("chat screenshot AI, no exact-not-found, no work links",
+check("chat screenshot visual first, AI, no exact-not-found/work links",
       r and "দেখা হওয়ার" in r[0][1] and "পাই নাই" not in r[0][1]
-      and "download" not in r[0][1] and not _visual_calls, r)
+      and "download" not in r[0][1] and _visual_calls, r)
 # visible SKU inside a text screenshot still exact product
 bot.extract_screenshot_product_info=lambda **k:{
     "kind":"text","sku":"32633","name":"","ambiguous":False,
     "candidates":[],"visible_text":"ei code ta SKU-32633 ache?"}
+_visual_calls.clear()
 r=shot("sky3","8801700011003","eta ache?")
 check("text screenshot visible SKU exact price/link",
       r and "SKU-32633" in r[0][1] and "800" in r[0][1]
@@ -2066,7 +2069,7 @@ check("ocr merge real product name still beats app_ui slot",
       ai._merge_ocr([{"kind":"app_ui","visible_text":"TawZoon header"},
                      {"kind":"product","name":"Premium Hoodie",
                       "visible_text":""}]).get("name")=="Premium Hoodie","")
-# bot: logo picture -> AI context, no visual search, no exact-not-found
+# bot: logo picture -> visual first, then AI, no exact-not-found
 _visual_calls.clear()
 bot.extract_screenshot_product_info=lambda **k:{
     "kind":"logo","sku":"","name":"","ambiguous":False,
@@ -2074,23 +2077,89 @@ bot.extract_screenshot_product_info=lambda **k:{
 bot.get_ai_reply=lambda text,context="",**k:(
     "এটা TawZoon-এর লোগো। কিভাবে সাহায্য করতে পারি, বলুন।","mock")
 r=shot("logo1","8801700011011","eta ki?")
-check("logo picture AI reply, no exact-not-found/visual",
+check("logo picture visual first, AI reply, no exact-not-found",
       r and "লোগো" in r[0][1] and "পাই নাই" not in r[0][1]
-      and not _visual_calls, r)
-# bot: OCR totally empty + logo -> second eye answers, no not-found
+      and _visual_calls, r)
+# bot: OCR empty + logo -> structured second eye clear -> AI
 bot.extract_screenshot_product_info=lambda **k:{}
 bot.visual_search_live=lambda b,m=None: (_visual_calls.append(1),
                                         ("not_found",None,[]))[1]
+bot.classify_clear_nonproduct_picture=lambda **k:{
+    "kind":"logo","sku":"","name":"","ambiguous":False,
+    "candidates":[],"visible_text":"TawZoon"}
 bot.get_ai_reply=lambda text,context="",**k:(
     "এটা TawZoon-এর লোগো, প্রোডাক্ট না।","mock")
+_visual_calls.clear()
 r=shot("logo2","8801700011012","eta ki?")
-check("ocr-empty logo second-eye, no exact-not-found",
-      r and "লোগো" in r[0][1] and "পাই নাই" not in r[0][1], r)
-# bot: OCR empty + real absent product -> PRODUCT_ONLY keeps exact-not-found
-bot.get_ai_reply=lambda text,context="",**k:("PRODUCT_ONLY","mock")
+check("ocr-empty clear logo second-eye, visual first, no not-found",
+      r and "লোগো" in r[0][1] and "পাই নাই" not in r[0][1]
+      and _visual_calls, r)
+# bot: OCR empty + absent product -> classifier not clear,
+# generic AI must never override exact-not-found
+bot.classify_clear_nonproduct_picture=lambda **k:None
+_ai_calls=[]
+bot.get_ai_reply=lambda text,context="",**k:(
+    _ai_calls.append(1),
+    ("হুডির কালেকশন আছে, সবগুলো দেখতে পারবেন।","mock"))[1]
 r=shot("absent2","8801700011013","eta ache?")
-check("ocr-empty absent product exact-not-found unchanged",
-      r and "পাই নাই" in r[0][1] and "?product=" not in r[0][1], r)
+check("ocr-empty absent exact-not-found, generic AI never called",
+      r and "পাই নাই" in r[0][1] and "?product=" not in r[0][1]
+      and "কালেকশন" not in r[0][1] and not _ai_calls, r)
+
+# --- eyes priority regression (live): exact visual wins ---
+_prod34696=product_search.normalise_product({
+    "nameEn":"Stylish Hoodie for Men","productCode":"SKU-34696",
+    "sellingPrice":755,"regularPrice":900,"stockStatus":"in_stock",
+    "sizes":["M","L","XL"],"isActive":True})
+_order=[]
+bot.visual_search_live=lambda b,m=None: (
+    _order.append("visual"),("found",_prod34696,["hoodie"]))[1]
+bot.get_ai_reply=lambda text,context="",**k:(
+    _order.append("ai"),
+    ("হুডির অনেক কালেকশন আছে, পছন্দ করে নিন।","mock"))[1]
+for _kind,_vis in (("other","hoodie collection"),
+                   ("text","comment reply inbox hoodie"),
+                   ("logo","TawZoon hoodie")):
+    bot.extract_screenshot_product_info=lambda _k=_kind,_v=_vis,**k:{
+        "kind":_k,"sku":"","name":"","ambiguous":False,
+        "candidates":[],"visible_text":_v}
+    _order.clear()
+    r=shot("prio-"+_kind,"880170001102"+str(len(_kind)),"eta ache?")
+    check(f"visual exact SKU-34696/755 wins over OCR {_kind}",
+          r and "SKU-34696" in r[0][1] and "755" in r[0][1]
+          and "900" not in r[0][1]
+          and "?product=SKU-34696" in r[0][1]
+          and "কালেকশন" not in r[0][1]
+          and _order==["visual"], (r,_order))
+# absent drone: sellable other, visual not-found -> exact only
+bot.visual_search_live=lambda b,m=None: (
+    _order.append("visual"),("not_found",None,["drone"]))[1]
+bot.extract_screenshot_product_info=lambda **k:{
+    "kind":"other","sku":"","name":"","ambiguous":False,
+    "candidates":[],"visible_text":"drone camera"}
+_order.clear()
+r=shot("prio-drone","8801700011030","eta ache?")
+check("absent drone exact-not-found, no generic available AI",
+      r and "পাই নাই" in r[0][1] and "?product=" not in r[0][1]
+      and "কালেকশন" not in r[0][1] and _order==["visual"],
+      (r,_order))
+# ai classifier gate: only clear text/logo/app survives
+_orig_extract=ai.extract_screenshot_product_info
+for _kind,_want in (("product",False),("other",False),
+                    ("text",True),("logo",True),("app_ui",True)):
+    ai.extract_screenshot_product_info=lambda _k=_kind,**k:{
+        "kind":_k,"sku":"","name":"","ambiguous":False,
+        "candidates":[],"visible_text":"visible words"}
+    check(f"second-eye classifier kind={_kind} clear={_want}",
+          bool(ai.classify_clear_nonproduct_picture(
+              image_bytes=b"x"))==_want, _kind)
+ai.extract_screenshot_product_info=lambda **k:{
+    "kind":"text","sku":"","name":"","ambiguous":False,
+    "candidates":[],"visible_text":""}
+check("second-eye classifier text without visible text not clear",
+      ai.classify_clear_nonproduct_picture(image_bytes=b"x") is None,"")
+ai.extract_screenshot_product_info=_orig_extract
+bot.classify_clear_nonproduct_picture=lambda **k:None
 bot.get_ai_reply=_mock_ai_understand
 
 
