@@ -1256,5 +1256,68 @@ check("polish prompt casual agent assa",
       and "at most ONCE" in ai.SYSTEM_PROMPT,"")
 
 
+# --- remaining defects (mixed 15 pass / 3 partial): identity
+# variants, broken fragment sentences, assa choice, unneeded
+# sorry prefix, blaming bujlam tone ---
+for _bad in ("আমি TawZoon-এর টিম থেকে বলছি।",
+             "আমি TawZoon টিম হয়ে বলছি।",
+             "TawZoon টিম থেকে আপনার সাথে কথা বলছি।",
+             "আমাদের টিমের পক্ষ থেকে বলছি, বলুন।",
+             "টিম থেকে বলছি।"):
+    _r=ai.repair_reply(_bad,"k apny","")
+    check(f"defect identity always agent {_bad[:18]}",
+          "TawZoon-এর এজেন্ট" in _r and "টিম" not in _r
+          and ai.validate_reply(_r,"k apny",""),_r)
+check("defect identity claim rejected raw",
+      ai._validate_reason("TawZoon টিম থেকে আপনার সাথে কথা বলছি।",
+          "k apny","")=="forbidden-identity-or-form","")
+_r=ai.repair_reply("টিম হিসেবে কাজ করতে পারবেন, রিসেলিংও আছে।",
+    "team hisabe kaj","")
+check("defect legit team-hisabe work kept",
+      "টিম হিসেবে কাজ" in _r and ai.validate_reply(_r,"team hisabe kaj",""),_r)
+_r=ai.repair_reply("আজকের আবহাওয়ার লাইভ তথ্য আমার। "
+    "কাছে নেই, তাই ঠিক বলতে পারছি না।","ajke weather kemon","")
+check("defect weather fragment merged complete",
+      "আমার কাছে নেই" in _r and "আমার।" not in _r
+      and ai.validate_reply(_r,"ajke weather kemon",""),_r)
+_r=ai.repair_reply("ড্যাশবোর্ডের লিংকটা নিচে।","dashboard link dao","")
+check("defect dashboard niche completed",
+      _r=="ড্যাশবোর্ডের লিংকটা নিচে দিলাম।"
+      and ai.validate_reply(_r,"dashboard link dao",""),_r)
+_r=ai.repair_reply("ড্যাশবোর্ডের লিংকটা নিচে । দেওয়া হলো।",
+    "dashboard link dao","")
+check("defect dashboard fragment merged",
+      "নিচে দেওয়া হলো" in _r
+      and ai.validate_reply(_r,"dashboard link dao",""),_r)
+check("defect incomplete sentence rejected raw",
+      ai._validate_reason("আজকের তথ্য আমার।","weather","")
+      =="incomplete-sentence","")
+_r=ai.repair_reply("এখন প্রোডাক্টটার ছবি পাঠালেই দামটা জানিয়ে দিচ্ছি।",
+    "assa bujsi akhone ki hoy","")
+check("defect assa next-step choice added",
+      "নাকি" in _r and "ছবি" in _r
+      and ai.validate_reply(_r,"assa bujsi akhone ki hoy",""),_r)
+check("defect assa no-choice rejected raw",
+      ai._validate_reason("এখন ছবিটা পাঠাবেন।",
+          "assa bujsi akhone ki hoy","")=="assa-no-choice","")
+_r=ai.repair_reply("দুঃখিত, ভুল বুঝেছিলাম। অফিস মোহাম্মদপুর, "
+    "ঢাকা, বাংলাদেশে। এখানে রিসেলিং হয়।","office kothay ki kaj koren","")
+check("defect office unneeded sorry prefix stripped",
+      "দুঃখিত" not in _r and "ভুল বুঝেছিলাম" not in _r
+      and "মোহাম্মদপুর" in _r
+      and ai.validate_reply(_r,"office kothay ki kaj koren",""),_r)
+check("defect vul bujhchilam rejected raw unneeded",
+      ai._validate_reason("ভুল বুঝেছিলাম, অফিস মোহাম্মদপুরে।",
+          "office kothay","")=="unneeded-sorry","")
+_r=ai.repair_reply("সহজ করে বলি, আগের কথাটাই বলছি। "
+    "কোন অংশটা বুঝেন নাই?","bujlam na","")
+check("defect bujlam tone not blaming",
+      "বুঝেন নাই" not in _r and "আবার বলব" in _r
+      and ai.validate_reply(_r,"bujlam na",""),_r)
+check("defect blaming tone rejected raw",
+      ai._validate_reason("কোন অংশটা বুঝেন নাই?","bujlam na","")
+      =="blaming-tone","")
+
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

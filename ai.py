@@ -43,6 +43,7 @@ import threading
 import time as _time
 import os
 import re
+import unicodedata
 
 import requests
 
@@ -55,8 +56,8 @@ BEFORE WRITING, SILENTLY UNDERSTAND (never show this thinking):
 2. What is their feeling — confused, angry, sad, in a hurry, happy? Match it: empathy first for a complaint, calm clarity for confusion, no cheerful pitch to an unhappy person.
 3. What do earlier turns, the memory summary and the photo already establish? Organise their messy words in your mind first; remember topic and corrections across turns. Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
 4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply.
-5. Answer THAT point first, in your own natural Bangla words, beautifully organised (guchiye) like a helpful human: usually 1-2 short casual sentences (3 only for a work/join explanation), complete but never padded, under about 400 characters. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
-6. Short messy Banglish abbreviations mean their full form: "k apny"=ke apni (who are you -> short identity: আমি TawZoon-এর এজেন্ট; never টিমের মানুষ/human), "bujlam na"=didn't understand (explain the PREVIOUS point simply in 1-2 short sentences, ask which part), "many ki"=mane ki (explain previous meaning simply), "assa bujsi akhone ki hoy"=accha bujhsi, ekhon ki hoy (offer the next-step CHOICE from context, e.g. product price or something else — never push reselling/work). A mid-conversation "hi/hello" gets only a short varied reply ("বলুন, শুনছি"), never re-welcome or a reselling pitch. Never answer these with won't-force / won't-talk-extra / generic saved lines or a big rule reply.
+5. Answer THAT point first, in your own natural Bangla words, beautifully organised (guchiye) like a helpful human: usually 1-2 short casual sentences (3 only for a work/join explanation), complete sentences only (never a broken fragment ending like "আমার।" or "নিচে।"), never padded, under about 400 characters. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
+6. Short messy Banglish abbreviations mean their full form: "k apny"=ke apni (who are you -> short identity: আমি TawZoon-এর এজেন্ট; never টিমের মানুষ/human), "bujlam na"=didn't understand (explain the PREVIOUS point simply in 1-2 short sentences, ask which part — warmly, NEVER blaming like "আপনি বুঝেন নাই"; say "আমি আবার সহজ করে বলছি, কোন অংশটা আবার বলব?"), "many ki"=mane ki (explain previous meaning simply), "assa bujsi akhone ki hoy"=accha bujhsi, ekhon ki hoy (offer the next-step CHOICE from context, e.g. product price or something else — never push reselling/work). A mid-conversation "hi/hello" gets only a short varied reply ("বলুন, শুনছি"), never re-welcome or a reselling pitch. Never answer these with won't-force / won't-talk-extra / generic saved lines or a big rule reply.
 7. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear — ONCE only. Short negative/frustration words ("na", "kichu na", "faltu", "baje", "jotosob", "dhur") mean acknowledge their feeling/refusal like a human, ask one specific help question from context, then vary — NEVER repeat the same generic clarifying line ("kothata arektu porishkar kore bolben") again. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
 Style examples (learn the fit, never copy):
 - "order ta 3 din dhore ashe nai, birokto lagtese" -> empathy + ask order detail to check, no pitch.
@@ -258,10 +259,63 @@ def _sentences(reply):
             if x.strip()]
 
 
+def _nfc(text):
+    # Live identity slip: হয়ে/হয়ে and য় composition variants
+    # dodged the exact repair patterns. Normalise first.
+    return unicodedata.normalize("NFC", str(text or ""))
+
+
+# A first-person/team identity claim in ANY wording (live #4:
+# "TawZoon টিম থেকে বলছি" survived — intervening words and
+# spelling variants slipped past exact-phrase repair AND the
+# exact forbidden list). Legit team-work facts ("টিমের কাজ
+# হয়", "টিম হিসেবে কাজ") are not identity claims.
+_IDENTITY_CLAIM = re.compile(
+    r"টিম\s*(?:থেকে|পক্ষ\s*থেকে|হয়ে|হয়ে)"
+    r"|টিমের\s*(?:মানুষ|একজন|সদস্য|লোক|পক্ষ)"
+    r"|আমি[^।,]{0,40}টিম[^।,]{0,40}(?:বলছি|আছি)"
+    r"|আমি\s+(?:একজন\s+)?মানুষ|মানুষ\s+আমি")
+
+# Sentence cut mid-thought (live weather "তথ্য আমার।" and
+# dashboard "লিংকটা নিচে ।" from truncation/repair): a
+# sentence ending on a dangling possessive/postposition/
+# conjunction is never sent as-is.
+_DANGLING_END = {
+    "আমার", "আপনার", "তার", "তাদের", "নিচে", "উপরে", "কাছে",
+    "থেকে", "জন্য", "সাথে", "মধ্যে", "উপর", "আগে", "পরে",
+    "আর", "এবং", "কিন্তু", "যে", "করে", "দিয়ে", "নিয়ে",
+    "হয়ে", "হয়ে", "বা",
+}
+
+
+def _incomplete_sentence(sent):
+    s = (sent or "").strip().strip(" ,")
+    if not s:
+        return True
+    if s.endswith((",", ":", "—", "-")):
+        return True
+    words = re.sub(r"[।!?]+$", "", s).split()
+    if not words:
+        return True
+    # Title alone at the end does not complete a fragment.
+    if words[-1] in ("স্যার", "ম্যাম") and len(words) > 1:
+        words = words[:-1]
+    return words[-1] in _DANGLING_END
+
+
+def _assa_choice(reply):
+    return any(w in (reply or "") for w in (
+        "নাকি", "কোনটা", "কোন অংশ", "কোনটা জানতে",
+        "অন্য কিছু", "কি করবেন", "কী করবেন"))
+
+
 def _validate_reason(reply, customer_text="", context=""):
     """'' if safe to send, else the exact reject reason (logged,
     never shown to the customer). Beautiful afternoon replies
     were 3 sentences / >400 chars, so the cap is 3 / ~600."""
+    reply = _nfc(reply)
+    customer_text = _nfc(customer_text)
+    context = _nfc(context)
     if not reply or not BANGLA_LETTER.search(reply):
         return "empty-or-no-bangla"
     stripped = _URL.sub("", reply).replace("TawZoon", "")
@@ -276,8 +330,17 @@ def _validate_reason(reply, customer_text="", context=""):
             w in reply for w in ("স্বাগতম", "রিসেলিং", "হ্যালো")):
         return "hi-welcome-pitch"
     lowered = reply.lower()
-    if any(bad.lower() in lowered for bad in _FORBIDDEN):
+    if any(bad.lower() in lowered for bad in _FORBIDDEN) \
+            or _IDENTITY_CLAIM.search(reply):
         return "forbidden-identity-or-form"
+    _sura_ctx = any(w in (customer_text + " " + context).lower()
+                    for w in ("sura", "সূরা", "সুরা", "fatiha", "ফাতিহা"))
+    if not _sura_ctx and any(_incomplete_sentence(x)
+                             for x in _sentences(reply)):
+        return "incomplete-sentence"
+    if any(w in reply for w in ("বুঝেন নাই", "বুঝতে পারেন নাই",
+                                 "বুঝলেন না", "বুঝেননি")):
+        return "blaming-tone"
     if _MONEY.search(lowered):
         return "money-amount"
     if _URL.search(reply):
@@ -289,11 +352,14 @@ def _validate_reason(reply, customer_text="", context=""):
             w in reply for w in ("রিসেলিং", "রেফারেন্স ইনকাম")) and \
             not _join_asked(customer_text, context):
         return "assa-reselling-push"
+    if _assa_next_ask(customer_text) and not _assa_choice(reply):
+        return "assa-no-choice"
     if ",," in reply or ", ," in reply:
         return "double-comma"
     if reply.count("স্যার") > 1 or reply.count("ম্যাম") > 1:
         return "double-title"
-    if any(w in reply for w in ("দুঃখিত", "সরি")) and \
+    if any(w in reply for w in ("দুঃখিত", "সরি", "ভুল বুঝেছিলাম",
+                                 "ভুল বুঝেছি", "ভুল বুঝছিলাম")) and \
             not _scolding_ask(customer_text):
         return "unneeded-sorry"
     if any(x in reply for x in ("বুঝতে পারলাম না", "বুঝতে পারছি না",
@@ -357,24 +423,46 @@ def repair_reply(reply, customer_text="", context=""):
     ~600 chars, add missing sorry/agent/office fact. Hard
     defects (human claim with nothing left, generic-only)
     still fail validation afterwards -> correction retry."""
-    text = re.sub(r"\*\*|__", "", str(reply or "")).strip()
+    customer_text = _nfc(customer_text)
+    context = _nfc(context)
+    text = re.sub(r"\*\*|__", "", _nfc(reply)).strip()
     text = _URL.sub("", text)
     text = re.sub(r"#\S+", "", text)
     # Identity claims -> agent wording, never a human/team
     # person (live: টিম থেকে/টিমের মানুষ variants slipped past
     # the exact-phrase repair). Target identity contexts only,
     # so legit team-work facts ("টিমের কাজ") stay untouched.
-    text = re.sub(r"(TawZoon\s*)?টিমের\s*(মানুষ|একজন|সদস্য|লোক)",
+    text = re.sub(r"(TawZoon\s*(?:-এর\s+)?)?টিমের\s*(মানুষ|একজন|সদস্য|লোক)",
                   "TawZoon-এর এজেন্ট", text)
-    text = re.sub(r"আমাদের\s+টিম\s*(থেকে|এর পক্ষ থেকে)\s*বলছি",
-                  "আমি TawZoon-এর এজেন্ট", text)
-    text = re.sub(r"আমি\s+(TawZoon\s*)?(টিমের|টিম)\s*(পক্ষ থেকে|থেকে|হয়ে)"
-                  r"(\s*(বলছি|কথা বলছি|আছি))?", "আমি TawZoon-এর এজেন্ট", text)
-    text = re.sub(r"(TawZoon\s*)?(টিমের|টিম)\s*(পক্ষ থেকে|থেকে|হয়ে)\s*"
-                  r"(বলছি|কথা বলছি)", "আমি TawZoon-এর এজেন্ট", text)
+    # Broad clause-level identity claim (live #4 survived the
+    # narrow patterns: intervening words / TawZoon-এর টিম /
+    # হয়ে spelling variants). First-person or টিম-থেকে/পক্ষ/
+    # হয়ে clause -> agent, rest of the sentence kept. Legit
+    # "টিমের কাজ হয়" / "টিম হিসেবে কাজ" has no থেকে/পক্ষ/হয়ে
+    # identity marker and no আমি...বলছি, so it stays.
+    # (No \b after Bengali vowel signs — it never matches
+    # there, which is how these variants slipped through.)
+    text = re.sub(
+        r"আমি\s+(?:TawZoon\s*(?:-এর\s+)?|আমাদের\s+)?টিম(?:ের)?"
+        r"[^।,]{0,40}?(?=(?:,|।|$))",
+        "আমি TawZoon-এর এজেন্ট", text)
+    text = re.sub(
+        r"(?:আমি\s+)?(?:TawZoon\s*(?:-এর\s+)?|আমাদের\s+)?টিম(?:ের)?\s*"
+        r"(?:থেকে|পক্ষ\s*থেকে|হয়ে|হয়ে)[^।,]{0,40}?"
+        r"(?:বলছি|কথা\s*বলছি|আছি)(?=(?:,|।|$))",
+        "আমি TawZoon-এর এজেন্ট", text)
     text = re.sub(r"আমি\s+(একজন\s+)?মানুষ", "আমি এজেন্ট", text)
     text = re.sub(r"মানুষ\s+আমি", "এজেন্ট আমি", text)
-    text = re.sub(r"আমি\s+আমি\s+", "আমি ", text)
+    text = re.sub(r"(আমি\s+)+", "আমি ", text)
+    text = re.sub(r"TawZoon-এর\s+আমি\s+TawZoon-এর\s+এজেন্ট",
+                  "আমি TawZoon-এর এজেন্ট", text)
+    # Bujlam tone: never blame the customer for not
+    # understanding — own the re-explanation instead.
+    text = re.sub(r"কোন অংশটা\s+(?:আপনি\s+)?(?:বুঝেন নাই|বুঝতে পারেন নাই|"
+                  r"বুঝলেন না|বুঝেননি)\s*\?",
+                  "কোন অংশটা আবার বলব?", text)
+    text = re.sub(r"(?:আপনি\s+)?(?:বুঝেন নাই|বুঝতে পারেন নাই|বুঝলেন না)",
+                  "আমি আবার সহজ করে বলছি", text)
     # Formal -> casual (live: আন্তরিকভাবে/ক্ষমাপ্রার্থী long formal).
     text = text.replace("আন্তরিকভাবে দুঃখিত", "দুঃখিত")
     text = text.replace("আন্তরিকভাবে", "")
@@ -427,6 +515,15 @@ def repair_reply(reply, customer_text="", context=""):
         # drop a sorry-only sentence, keep the real answer.
         cleaned = []
         for x in sents:
+            # Also the incomplete sorry prefix (live office/
+            # voice: "দুঃখিত, ভুল বুঝেছিলাম। অফিস..." on a
+            # normal question) — strip the whole clause.
+            x = re.sub(r"^(জি|হ্যাঁ)?\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
+                       r"(আন্তরিকভাবে\s*)?(দুঃখিত|সরি)\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
+                       r"(আমি\s+)?ভুল\s+বুঝ(?:েছিলাম|েছি|ছিলাম)\s*[,।]?\s*",
+                       "", x).strip()
+            x = re.sub(r"^(আমি\s+)?ভুল\s+বুঝ(?:েছিলাম|েছি|ছিলাম)\s*[,।]?\s*",
+                       "", x).strip()
             x = re.sub(r"^(জি|হ্যাঁ)?\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
                        r"(আন্তরিকভাবে\s*)?(দুঃখিত|সরি)\s*(স্যার|ম্যাম)?\s*[,।]?\s*",
                        "", x).strip()
@@ -436,14 +533,39 @@ def repair_reply(reply, customer_text="", context=""):
         if cleaned:
             sents = cleaned
     if not _sura:
+        # Never send a broken fragment (live "তথ্য আমার।" /
+        # "লিংকটা নিচে ।"): merge a dangling sentence into
+        # the next one, complete a নিচে/উপরে ending, or drop
+        # a trailing fragment when a complete sentence stays.
+        merged = []
+        for x in sents:
+            if merged and _incomplete_sentence(merged[-1]):
+                merged[-1] = merged[-1].rstrip("।!? ,") + " " + x
+            else:
+                merged.append(x)
+        sents = merged
+        if sents and _incomplete_sentence(sents[-1]):
+            _last = sents[-1].rstrip("।!? ,")
+            if _last.split() and _last.split()[-1] in ("নিচে", "উপরে"):
+                sents[-1] = _last + " দিলাম।"
+            elif len(sents) > 1:
+                sents.pop()
+            # Single fragment only: left as-is so validation
+            # rejects it -> correction retry, never sent.
         sents = sents[:3 if _join_asked(customer_text, context) else 2]
         while sents and len(" ".join(sents)) > 600:
             if len(sents) > 1:
                 sents.pop()
             else:
-                sents[0] = sents[0][:600].rsplit(" ", 1)[0].strip()
-                if not sents[0].endswith(("।", "?", "!")):
-                    sents[0] += "।"
+                # Cut only at a clause boundary whose remainder
+                # is a complete sentence; otherwise leave long
+                # for validation/correction — never fake a
+                # full stop mid-thought.
+                cut = max(sents[0].rfind(b, 0, 600)
+                          for b in ("।", ",", ";", "—"))
+                cand = sents[0][:cut].strip(" ,;—") if cut > 0 else ""
+                if cand and not _incomplete_sentence(cand):
+                    sents[0] = cand + "।"
                 break
     text = " ".join(sents).strip()
     # Missing required pieces: merge in, do not discard.
@@ -466,6 +588,13 @@ def repair_reply(reply, customer_text="", context=""):
             text = (text.rstrip("।!?") + "। " + fact + "।") \
                 if len(_sentences(text)) < 2 else \
                 (text.rstrip("।!?") + ", " + fact + "।")
+    if text and _assa_next_ask(customer_text) \
+            and not _assa_choice(text) \
+            and not _join_asked(customer_text, context):
+        # assa bujsi must offer the next-step choice (live:
+        # plain statement, no choice). Attach it to the last
+        # sentence so the context point itself is kept.
+        text = text.rstrip("।!?") + ", নাকি অন্য কিছু জানতে চান?"
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r",\s*,+", ",", text)          # double comma
     text = re.sub(r"(স্যার|ম্যাম)(\s*[,।]?\s*\1)+", r"\1", text)
