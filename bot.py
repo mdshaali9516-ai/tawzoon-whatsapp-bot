@@ -26,7 +26,7 @@ from product_search import (EXACT_NOT_FOUND_REPLY,
                             INVALID_SKU_REPLY, extract_sku, normalize,
                             format_product_reply, is_likely_product_query,
                             search_live_product, search_live_product_result,
-                            visual_search_live)
+                            visual_search_live, fetch_catalog)
 from faq import detect_intent, intent_reply, faq_reply, LINKS_BLOCK
 
 load_dotenv()
@@ -230,16 +230,19 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         image_bytes, image_mime = fetch_image_bytes(media_id)
         # Remember it: the customer often sends the picture first
         # and only then asks "ata ase" in a separate message.
+        # A NEW screenshot always gets a reply, even if the same
+        # product/bytes were answered before (webhook retries are
+        # already stopped by message-id). Dedupe only stops the
+        # picture + "ata ase" double reply, via answered_at below.
         RECENT_IMAGES[sender] = {
             "bytes": image_bytes, "mime": image_mime,
-            "media_id": media_id, "caption": text, "at": time.time()}
-        digest = hashlib.sha256(
-            image_bytes or str(media_id or "").encode()).hexdigest()
-        if _is_duplicate_trigger(sender, "image", digest, IMAGE_DEDUPE_TTL):
-            print("Duplicate picture — no second identical reply.", flush=True)
-            return
+            "media_id": media_id, "caption": text, "at": time.time(),
+            "answered_at": 0}
     elif is_image_followup(text):
         recent = RECENT_IMAGES.get(sender)
+        if recent and time.time() - recent.get("answered_at", 0) <= 180:
+            print("Picture already answered — no double reply.", flush=True)
+            return
         if recent and time.time() - recent["at"] <= RECENT_IMAGE_TTL:
             is_image = True
             image_bytes, image_mime = recent["bytes"], recent["mime"]
@@ -303,26 +306,8 @@ https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
     elif "assalamu" in low or "salam" in low or "আসসালামু" in text or "সালাম" in text:
         reply = "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ। কেমন আছেন? TawZoon নিয়ে কি জানতে চান?"
 
-    # Suppress a second identical product reply within 2 minutes
-    # (picture + "ata ase", re-sent picture, repeated follow-up).
-    product_key = None
-    m = re.search(r"\?product=(SKU-[A-Z0-9-]+)", reply)
-    if m:
-        product_key = m.group(1)
-    elif reply.strip() in (PRODUCT_FALLBACK.strip(),
-                           EXACT_NOT_FOUND_REPLY.strip(),
-                           INVALID_SKU_REPLY.strip()):
-        product_key = "reply:" + hashlib.sha256(
-            reply.strip().encode()).hexdigest()
-    if product_key:
-        now = time.time()
-        prev_key, prev_expiry = RECENT_PRODUCT_REPLIES.get(sender, (None, 0))
-        if prev_key == product_key and prev_expiry > now:
-            print("Identical product reply already sent — suppress duplicate.",
-                  flush=True)
-            return
-        RECENT_PRODUCT_REPLIES[sender] = (product_key,
-                                          now + PRODUCT_REPLY_DEDUPE_TTL)
+    if is_image and sender in RECENT_IMAGES:
+        RECENT_IMAGES[sender]["answered_at"] = time.time()
     if intent == "human_handoff":
         # One short wait/team reply, then bot pauses this chat
         # (existing 1-minute HUMAN_PAUSED mechanism) so a human
@@ -422,12 +407,18 @@ def _strict_name_reply(name):
     """Exact live reply only when the catalog title equals the
     visible/caption title word for word (normalised). A subset or
     near match is a similar product and must never be claimed."""
-    status, product = search_live_product_result(name)
-    if status == "found" and product:
-        wanted = normalize(name)
-        if wanted and wanted in (normalize(product.get("name")),
-                                 normalize(product.get("name_bn"))):
-            return format_product_reply(product)
+    wanted = normalize(name)
+    if not wanted:
+        return None
+    # Duplicate titles exist live ("Stylish Hoodie for Men" is
+    # several SKUs): claim by name only when exactly ONE product
+    # carries that exact title, else fall through to visual/SKU.
+    exact = [p for p in fetch_catalog(name)
+             if wanted in (normalize(p.get("name")),
+                           normalize(p.get("name_bn")))]
+    skus = {p.get("sku") for p in exact if p.get("sku")}
+    if len(skus) == 1:
+        return format_product_reply(exact[0])
     return None
 
 

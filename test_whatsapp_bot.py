@@ -176,6 +176,7 @@ def fake_result(q):
     hit = product_search.search_products(q, catalog=CATALOG)
     return ("found", hit) if hit else ("not_found", None)
 bot.search_live_product_result = fake_result
+bot.fetch_catalog = lambda name: [product_search.normalise_product(c) for c in CATALOG]
 bot.visual_search_live = lambda b, m=None: ("not_found", None, [])
 r = send(payload("Pure Cotton full Sleeve Check Shirt dam koto", wa="8801700000301", name="Rahim"))
 check("product name exact+link", r and "Pure Cotton full Sleeve Check Shirt" in r[0][1] and "650" in r[0][1] and "?product=SKU-19772" in r[0][1] and "download" not in r[0][1], r)
@@ -238,8 +239,7 @@ bot.visual_search_live = lambda b, m=None: (
     ("found", product_search.normalise_product(CATALOG[1]), ["SKU-32633"])
     if b == b"denimshirt-denim1" else ("not_found", None, []))
 r = send(payload("ata ase", wa="8801700000500", name="Rahim"))
-check("follow-up ata ase finds last picture", r and "?product=SKU-32633" in r[0][1]
-      and "North Face Hoodie" in r[0][1], r)
+check("follow-up ata ase no double reply", len(r) == 0, r)
 r = send(payload("eta ache?", wa="8801700000500", name="Rahim"))
 check("follow-up eta ache identical reply suppressed", len(r) == 0, r)
 # no recent picture -> follow-up must not invent a product
@@ -254,7 +254,7 @@ check("expired picture forgotten", not r or "?product=" not in r[0][1], r)
 bot.visual_search_live = lambda b, m=None: ("found", product_search.normalise_product(CATALOG[1]), ["SKU-32633"])
 img = lambda mid, wa: payload(mtype="image", extra={"image": {"id": mid, "caption": ""}}, wa=wa, name="Rahim")
 check("picture first reply", len(send(img("dup1", "8801700000502"))) == 1)
-check("same picture again deduped", len(send(img("dup1", "8801700000502"))) == 0)
+check("same picture resent answered again", len(send(img("dup1", "8801700000502"))) == 1)
 check("same picture other sender replies", len(send(img("dup1", "8801700000503"))) == 1)
 check("text first reply", len(send(payload("dashboard link den", wa="8801700000504", name="Rahim"))) == 1)
 check("same text again deduped", len(send(payload("dashboard link den", wa="8801700000504", name="Rahim"))) == 0)
@@ -335,8 +335,30 @@ bot.get_ai_reply=lambda *a,**k:(None,None)
 info=ai.parse_screenshot_extraction('```json\n{"kind":"product","sku":"01337176925","name":"Hoodie","ambiguous":false,"candidates":[]}\n```')
 check("parser phone not sku",info.get("sku")=="" and info.get("name")=="Hoodie",info)
 info=ai.parse_screenshot_extraction('{"kind":"product","sku":"SKU-32633","name":"X","ambiguous":true,"candidates":[{"sku":"32633","name":"A"},{"sku":"19772","name":"B"}]}')
-check("parser ambiguous clears main",info.get("ambiguous") is True and info.get("sku")=="" and len(info.get("candidates"))==2,info)
+check("parser visible SKU beats ambiguous",info.get("ambiguous") is False and info.get("sku")=="32633",info)
 check("parser garbage empty",ai.parse_screenshot_extraction("sorry no")=={},"")
+
+# --- 15 Dec live failures: double reply / silenced new screenshot ---
+bot.extract_screenshot_product_info=lambda **k:{"kind":"product","sku":"32633","name":"Premium Stylish North Face Hoodie","ambiguous":False,"candidates":[]}
+bot.visual_search_live=lambda b,m=None:("found",product_search.normalise_product(CATALOG[1]),[])
+r1=shot("d1","8801700000801"); r2=send(payload("ata ase",wa="8801700000801",name="Rahim"))
+check("picture+ata ase one reply only",len(r1)==1 and r2==[],(r1,r2))
+r3=shot("d2","8801700000801")
+check("new screenshot same SKU answered again",len(r3)==1 and "SKU-32633" in r3[0][1],r3)
+bot.visual_search_live=lambda b,m=None:("not_found",None,["hoodie"])
+bot.extract_screenshot_product_info=lambda **k:{}
+r1=shot("d3","8801700000802"); r2=send(payload("ata ase",wa="8801700000802",name="Rahim"))
+check("fallback then ata ase no double",len(r1)==1 and r2==[],(r1,r2))
+_prod=product_search.normalise_product(CATALOG[1])
+bot.fetch_catalog=lambda name:[_prod,dict(_prod,sku="SKU-11111")]
+check("duplicate title not claimed by name",bot._strict_name_reply("Premium Stylish North Face Hoodie") is None,"")
+bot.fetch_catalog=lambda name:[product_search.normalise_product(c) for c in CATALOG]
+import io as _io
+from PIL import Image as _Im
+_buf=_io.BytesIO(); _Im.new("RGB",(720,1600),(200,30,30)).save(_buf,"PNG")
+check("screenshot crop variants",len(product_search._image_variants(_buf.getvalue(),"image/png"))==4,"")
+_buf=_io.BytesIO(); _Im.new("RGB",(800,800),(200,30,30)).save(_buf,"PNG")
+check("plain photo no crops",len(product_search._image_variants(_buf.getvalue(),"image/png"))==1,"")
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)
