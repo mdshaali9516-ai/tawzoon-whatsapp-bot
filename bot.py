@@ -215,12 +215,18 @@ def is_explicit_availability(text):
     t=(text or "").lower()
     return any(w in t for w in ("আছে নি","আসে নি","কি নাই","ache ni","ase ni","ki nai","বলছি এ"))
 RECENT_AVAILABILITY={}
+_AVAIL_CLAIM_LOCK=threading.Lock()
 def _availability_duplicate(sender):
+    # Atomic claim: live double reply 15 Dec ("product ta ache?"
+    # got generic ack + correct ask). Claim BEFORE the followup
+    # wait/sender lock so a concurrent duplicate webhook/retry
+    # pair can only ever produce ONE reply.
     now=time.time()
-    if now-RECENT_AVAILABILITY.get(sender,0)<=90:
-        return True
-    RECENT_AVAILABILITY[sender]=now
-    return False
+    with _AVAIL_CLAIM_LOCK:
+        if now-RECENT_AVAILABILITY.get(sender,0)<=45:
+            return True
+        RECENT_AVAILABILITY[sender]=now
+        return False
 
 RECENT_CONTEXT={}  # sender -> [(role,text,at)] last turns, 2h
 # In-process "brain" summary per sender: topic / correction /
@@ -302,9 +308,16 @@ def handle_message(message, profile_name="", contact_wa_id=None):
             "claimed_by_followup": bool(_old.get("claimed_by_followup")),
             "pending": True}
     elif is_image_followup(extract_text(message)):
+        if _availability_duplicate(sender):
+            print("Availability already claimed — one reply only.",
+                  flush=True)
+            return
         _start = time.time()
         _prev = RECENT_IMAGES.get(sender) or {}
-        _wait = FOLLOWUP_WAIT_SECONDS
+        # No picture ever/pending: caption race only needs a
+        # brief wait; 40s idle made replies late + race-prone.
+        _wait = FOLLOWUP_WAIT_SECONDS if _prev else min(
+            FOLLOWUP_WAIT_SECONDS, 4)
         if _prev.get('answered_at') and _start - _prev['answered_at'] <= 180:
             _wait = min(_wait, 20)
         while time.time() - _start < _wait:
@@ -343,6 +356,10 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
             if _vf: send_message(sender,add_respect(_vf,profile_name))
             return
         _voice_fail_reset(sender)
+        if is_image_followup(text) and _availability_duplicate(sender):
+            print("Voice availability already claimed — one reply.",
+                  flush=True)
+            return
     image_bytes = image_mime = None
     if is_image:
         media_id = (message.get("image") or {}).get("id")
@@ -370,9 +387,7 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
                 and not _quoted and not is_explicit_availability(text):
             print("Picture already answered — no double reply.", flush=True)
             return
-        if recent and _availability_duplicate(sender):
-            print("Repeated availability question — one reply only.",flush=True)
-            return
+        # Availability claim already taken at entry (atomic).
         if recent and time.time() - recent["at"] <= RECENT_IMAGE_TTL:
             recent["claimed_by_followup"] = True
             is_image = True

@@ -687,5 +687,30 @@ check("transcribe grace consensus not first-success",
       _t=="apnader office kothay ekhane ki kaj koren",_t)
 ai._ask_gemini=_orig_gemini
 
+# --- voice fail regression 15 Dec: plausible short/repetitive
+# Bangla/Banglish transcripts must NEVER be rejected to fail SMS
+check("transcript repetitive office plausible",
+      ai._transcript_quality("office kothay office kothay")>0
+      and ai._transcript_quality("অফিস কোথায় অফিস কোথায়")>0
+      and ai._transcript_quality("product ta ache product ta ache")>0,"")
+check("transcript short plausible",
+      ai._transcript_quality("office kothay")>0
+      and ai._transcript_quality("dam koto")>0,"")
+_pick,_win=ai._pick_transcript([("Gemini#1/x","office kothay office kothay",0.3)])
+check("pick repetitive transcript not fail",
+      _pick=="office kothay office kothay",(_pick,_win))
+_pick,_win=ai._pick_transcript([("Gemini#1/x","### office ###",0.3)])
+check("pick low-quality fallback not fail",_pick=="### office ###",(_pick,_win))
+check("transcript truly gibberish rejected",
+      ai._transcript_quality("### ###")==0
+      and ai._pick_transcript([("G/x","### ###",0.1)])[0]=="","")
+# double reply regression: same availability text twice -> ONE
+_r1=send(payload("product ta ache?",wa="8801700009201",name="Rahim"))
+_r2=send(payload("product ta ache?",wa="8801700009201",name="Rahim"))
+check("product ache double suppressed one correct reply",
+      len(_r1)==1 and _r2==[]
+      and "ছবি, নাম বা কোডটা পাঠাবেন" in _r1[0][1]
+      and "আর কিছু জানতে চাইলে" not in _r1[0][1],(_r1,_r2))
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

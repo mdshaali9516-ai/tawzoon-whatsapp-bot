@@ -664,16 +664,24 @@ def _transcript_quality(text):
     if len(t) < 2:
         return 0
     low = t.lower()
-    if any(h in low for h in _HALLUCINATIONS):
-        return 0
     letters = sum(c.isalpha() for c in t)
-    if letters < max(2, len(t) * 0.5):
-        return 0  # mostly symbols/digits = garbled
+    if letters < 2:
+        return 0  # truly empty/gibberish only
+    if any(h in low for h in _HALLUCINATIONS) and letters < 40:
+        return 0  # hallucination-only, not a real sentence
     words = low.split()
+    # Live 15 Dec: both forwarded voices failed after brain fix.
+    # A short/repetitive Bangla/Banglish transcript is still a
+    # plausible voice ("office kothay office kothay") — score it
+    # low, NEVER reject it into the fail SMS. Only empty/symbol
+    # gibberish above returns 0.
+    penalty = 0.0
+    if letters < len(t) * 0.5:
+        penalty += 1.0  # many digits/symbols: low, not rejected
     if len(words) >= 4 and len(set(words)) == 1:
-        return 0  # same word repeated = hallucination loop
+        penalty += 1.5  # repeated word: low, not rejected
     if re.search(r"(.)\1{6,}", t):
-        return 0
+        penalty += 1.0
     score = min(len(t), 120) / 10.0 + min(len(words), 20) * 0.3
     if BANGLA_LETTER.search(t):
         score += 2.0
@@ -681,7 +689,7 @@ def _transcript_quality(text):
             "kaj","কাজ","dam","দাম","office","অফিস","order","অর্ডার",
             "ache","আছে","kothay","কোথায়","kivabe","কিভাবে")):
         score += 1.5
-    return score
+    return max(0.1, score - penalty)
 
 def _pick_transcript(candidates):
     """candidates: [(label, text, elapsed)] -> best by quality
@@ -703,6 +711,18 @@ def _pick_transcript(candidates):
         scored.append((q + consensus * 3.0 + prio - elapsed * 0.05,
                        label, text))
     if not scored:
+        # Fallback: best plausible candidate beats fail SMS.
+        plausible = [(sum(c.isalpha() for c in t), label, t)
+                     for label, t, _e in candidates
+                     if sum(c.isalpha() for c in t) >= 2
+                     and not any(h in t.lower()
+                                 for h in _HALLUCINATIONS)]
+        if plausible:
+            plausible.sort(reverse=True)
+            print(f"Voice fallback low-quality transcript from "
+                  f"{plausible[0][1]}: {plausible[0][2][:80]!r}",
+                  flush=True)
+            return plausible[0][2], plausible[0][1]
         return "", ""
     scored.sort(reverse=True)
     return scored[0][2], scored[0][1]
@@ -741,14 +761,18 @@ def transcribe_audio(audio_bytes=None, audio_mime=None):
         ([_tm] if _tm else []) + list(_TRANSCRIBE_MODELS)))
     # Diverse first wave: each model on a rotating key, so one
     # dead model / quota'd key cannot block the rest.
+    # Each model on up to 2 rotating keys: one quota'd/dead key
+    # must not kill that model (live: all 4 single-key attempts
+    # empty/rejected -> fail SMS on a previously-heard voice).
     for i, mdl in enumerate(models):
         if not keys: break
-        name, key = keys[i % len(keys)]
-        attempts.append((f"{name}/{mdl}", lambda k=key, m=mdl, n=name:
-            _clean_transcript(_ask_gemini(k, m, TRANSCRIBE_PROMPT,
-                audio_bytes=audio_bytes, audio_mime=mime,
-                system_prompt="", temperature=0, timeout=8,
-                max_tokens=1000, no_thinking=False))))
+        for j in range(min(2, len(keys))):
+            name, key = keys[(i + j) % len(keys)]
+            attempts.append((f"{name}/{mdl}", lambda k=key, m=mdl, n=name:
+                _clean_transcript(_ask_gemini(k, m, TRANSCRIBE_PROMPT,
+                    audio_bytes=audio_bytes, audio_mime=mime,
+                    system_prompt="", temperature=0, timeout=8,
+                    max_tokens=1000, no_thinking=False))))
     if not attempts:
         print("Voice: no transcription provider key configured", flush=True)
         return ""
@@ -780,16 +804,18 @@ def transcribe_audio(audio_bytes=None, audio_mime=None):
         except Exception as e:
             print(f"Voice {futs[done]} crashed: {e}", flush=True)
             continue
-        if text and _transcript_quality(text) > 0:
+        if text:
+            q = _transcript_quality(text)
+            print(f"Voice {futs[done]} candidate q={q:.1f} "
+                  f"len={len(text)}: {text[:80]!r}", flush=True)
             candidates.append((futs[done], text, _t.time() - t0))
-            if grace_end is None and pending:
+            if q > 0 and grace_end is None and pending:
                 # Brief consensus window: a fast wrong/short
                 # transcript must not beat a slightly slower
                 # correct one; still far inside the deadline.
                 grace_end = _t.time() + grace
-        elif text:
-            print(f"Voice {futs[done]} garbled rejected: "
-                  f"{text[:80]!r}", flush=True)
+        else:
+            print(f"Voice {futs[done]} empty transcript", flush=True)
     ex.shutdown(wait=False, cancel_futures=True)
     text, winner = _pick_transcript(candidates)
     if text:
