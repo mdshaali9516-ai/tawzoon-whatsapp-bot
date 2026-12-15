@@ -1849,5 +1849,103 @@ check("send BSUID uses recipient field, phone uses to, username refused",
       and _posts[1].get("to")=="8801700010902"
       and len(_posts)==2, _posts)
 
+
+# --- Skyline: Facebook comment screenshot is NOT a product ---
+_info=ai.parse_screenshot_extraction(
+    '{"kind":"text","sku":"","name":"Tamanna Moni","ambiguous":true,'
+    '"candidates":[{"sku":"","name":"Tamanna Moni"}],'
+    '"visible_text":"অভিজ্ঞতা আছে। আমি কাজ করতে আগ্রহী।"}')
+check("parser text screenshot clears product name/candidates",
+      _info.get("kind")=="text" and _info.get("name")==""
+      and _info.get("candidates")==[] and not _info.get("ambiguous")
+      and "কাজ করতে আগ্রহী" in _info.get("visible_text",""), _info)
+_info=ai.parse_screenshot_extraction(
+    '{"kind":"text","sku":"SKU-32633","name":"Rahim",'
+    '"visible_text":"ei code ta SKU-32633 ache?"}')
+check("parser text screenshot keeps visible SKU only",
+      _info.get("sku")=="32633" and _info.get("name")=="", _info)
+check("ocr merge non-product longest visible text",
+      ai._merge_ocr([{"kind":"text","visible_text":"short"},
+                     {"kind":"other","visible_text":"longer text here"}]
+                    ).get("visible_text")=="longer text here","")
+
+bot.search_live_product_result=fake_result
+bot.fetch_catalog=lambda name:[product_search.normalise_product(c) for c in CATALOG]
+_sky_visible=("Tamanna Moni: অভিজ্ঞতা আছে। আমি কাজ করতে আগ্রহী। "
+              "TawZoon: পাইকারি রেটে প্রোডাক্ট নিয়ে কাজ করতে পারবেন। "
+              "ইনবক্স করুন, বিস্তারিত বলতেছি।")
+_visual_calls=[]
+bot.visual_search_live=lambda b,m=None: (_visual_calls.append(1),
+                                        ("not_found",None,[]))[1]
+bot.fetch_image_bytes=lambda mid:(b"sky-"+str(mid).encode(),"image/jpeg")
+bot.extract_screenshot_product_info=lambda **k:{
+    "kind":"text","sku":"","name":"","ambiguous":False,
+    "candidates":[],"visible_text":_sky_visible}
+_ai_seen=[]
+def _sky_ai(text,context="",**k):
+    _ai_seen.append(text)
+    return ("TawZoon-এ অনেক ধরনের প্রোডাক্ট আর ক্যাটাগরি আছে, "
+            "সবগুলো নিচের লিংকে দেখতে পারবেন। স্ক্রিনশটের মতো "
+            "পাইকারি রেটে নিয়ে রিসেলিংও করতে পারবেন।","mock")
+bot.get_ai_reply=_sky_ai
+r=shot("sky1","8801700011001","কি প্রোডাক্ট আছে আপনাদের?")
+check("Skyline comment screenshot AI context, no exact-not-found",
+      r and "পাই নাই" not in r[0][1] and "ক্যাটাগরি" in r[0][1]
+      and "রিসেলিং" in r[0][1] and not _visual_calls, r)
+check("Skyline AI got screenshot text + caption",
+      _ai_seen and "কাজ করতে আগ্রহী" in _ai_seen[-1]
+      and "কি প্রোডাক্ট আছে আপনাদের?" in _ai_seen[-1]
+      and "NOT a product" in _ai_seen[-1], _ai_seen)
+check("Skyline home + work links appended",
+      r and "https://tawzoon.ai.studio/\n" in r[0][1]+"\n"
+      and "tawzoon.ai.studio/download" in r[0][1]
+      and "tawzoon.ai.studio/register" in r[0][1]
+      and "youtube.com/shorts" in r[0][1], r)
+# generic chat screenshot, no reselling: AI only, no work pitch links
+bot.extract_screenshot_product_info=lambda **k:{
+    "kind":"text","sku":"","name":"","ambiguous":False,
+    "candidates":[],"visible_text":"Rahim: kalke dekha hobe. Karim: thik ache."}
+bot.get_ai_reply=lambda text,context="",**k:(
+    "স্ক্রিনশটে কালকে দেখা হওয়ার কথা বলা আছে।","mock")
+r=shot("sky2","8801700011002","eta ki?")
+check("chat screenshot AI, no exact-not-found, no work links",
+      r and "দেখা হওয়ার" in r[0][1] and "পাই নাই" not in r[0][1]
+      and "download" not in r[0][1] and not _visual_calls, r)
+# visible SKU inside a text screenshot still exact product
+bot.extract_screenshot_product_info=lambda **k:{
+    "kind":"text","sku":"32633","name":"","ambiguous":False,
+    "candidates":[],"visible_text":"ei code ta SKU-32633 ache?"}
+r=shot("sky3","8801700011003","eta ache?")
+check("text screenshot visible SKU exact price/link",
+      r and "SKU-32633" in r[0][1] and "800" in r[0][1]
+      and "?product=SKU-32633" in r[0][1] and not _visual_calls, r)
+
+# --- product recognition regression: brown/grid/absent/SKU/price ---
+bot.get_ai_reply=_mock_ai_understand
+bot.extract_screenshot_product_info=lambda **k:{
+    "kind":"product","sku":"","name":"Premium Stylish North Face Hoodie",
+    "ambiguous":False,"candidates":[]}
+r=shot("reg-brown","8801700011004","eta ache?")
+check("regression product screenshot exact name/price",
+      r and "SKU-32633" in r[0][1] and "800" in r[0][1]
+      and "941" not in r[0][1] and "?product=SKU-32633" in r[0][1], r)
+bot.extract_screenshot_product_info=lambda **k:{
+    "kind":"product","sku":"","name":"","ambiguous":True,
+    "candidates":[{"sku":"32633","name":"A"},{"sku":"32633","name":"B"}]}
+r=shot("reg-grid","8801700011005","ata ase")
+check("regression grid unique SKU claimed",
+      r and "SKU-32633" in r[0][1] and "800" in r[0][1]
+      and "কোন প্রোডাক্টটা" not in r[0][1], r)
+bot.extract_screenshot_product_info=lambda **k:{
+    "kind":"product","sku":"","name":"","ambiguous":False,"candidates":[]}
+r=shot("reg-absent","8801700011006","eta ache?")
+check("regression absent product exact-not-found + home",
+      r and "পাই নাই" in r[0][1] and "?product=" not in r[0][1]
+      and "tawzoon.ai.studio/" in r[0][1] and _visual_calls, r)
+r=send(payload("SKU-32633",wa="8801700011007",name="Rahim"))
+check("regression caption SKU exact selling price only",
+      r and "SKU-32633" in r[0][1] and "800" in r[0][1]
+      and "941" not in r[0][1] and "?product=SKU-32633" in r[0][1], r)
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

@@ -191,6 +191,7 @@ def _join_asked(customer_text="", context=""):
     low_now = (customer_text or "").lower()
     join_now = any(w in low_now for w in (
         "kaj korte chai", "কাজ করতে চাই", "kaj chai", "কাজ চাই",
+        "কাজ করতে আগ্রহী", "kaj korte agrohi",
         "join", "যোগ দি", "shuru korte", "শুরু করতে",
         "kivabe shuru", "কিভাবে শুরু", "account khul",
         "অ্যাকাউন্ট খুল", "register", "রেজিস্ট্রেশন",
@@ -1011,7 +1012,7 @@ The image may be a plain product photo, OR a screenshot of a product
 page/post/app screen containing the product picture plus visible UI
 text (title, SKU/code, price, buttons, other products).
 Reply with ONLY one JSON object, no markdown, no explanation:
-{"kind":"product|app_ui|other","sku":"","name":"","name_truncated":false,
+{"kind":"product|text|app_ui|other","sku":"","name":"","name_truncated":false,
  "ambiguous":false,"candidates":[{"sku":"","name":""}],
  "visible_text":""}
 Rules:
@@ -1031,12 +1032,21 @@ Rules:
   sku/name empty, and list up to 4 visible products in candidates
   with their visible sku/name. If one main product IS clear, set
   ambiguous false and ignore smaller/related products.
-- kind product: a product photo or product page/post screenshot.
+- kind product: ONLY an actual product photo, or a product page/post
+  screenshot where a product for sale is actually shown.
+  kind text: a text/comment/chat/message/post screenshot with NO
+  product for sale shown — e.g. a Facebook comment/replies thread,
+  Messenger/WhatsApp chat, or a text post about reselling/work.
+  Words like product/reselling/price in the text do NOT make it
+  kind product when no product itself is shown. For kind text set
+  sku/name empty and candidates [] (a visible SKU code in the text
+  may still go in sku), and copy the key comment/message lines
+  into visible_text so the reply can use that context.
   kind app_ui: an app/website screen with no single product for sale
   (dashboard, orders, balance, login, error, settings...).
-  kind other: anything else.
-- visible_text: short copy of the key visible words that explain the
-  screen (max 200 chars). Do not include phone numbers.
+  kind other: anything else with no product for sale shown.
+- visible_text: copy of the key visible words/lines that explain the
+  screen (max 500 chars). Do not include phone numbers.
 - Plain product photo with no readable text: kind product, sku and
   name empty, ambiguous false."""
 
@@ -1079,7 +1089,7 @@ def parse_screenshot_extraction(reply):
     if not isinstance(data, dict):
         return {}
     kind = str(data.get("kind") or "").strip().lower()
-    if kind not in ("product", "app_ui", "other"):
+    if kind not in ("product", "text", "app_ui", "other"):
         kind = "product" if (data.get("sku") or data.get("name")) else ""
     candidates, seen = [], set()
     for item in data.get("candidates") or []:
@@ -1093,10 +1103,17 @@ def parse_screenshot_extraction(reply):
             candidates.append(cand)
     main_sku = _clean_sku(data.get("sku"))
     main_name = _clean_name(data.get("name"))
+    if kind in ("text", "app_ui", "other"):
+        # Non-product screenshot (comment/chat/app/other): a name
+        # read from the text (a person, a page) is NOT a product
+        # title and must never enter exact product search. A
+        # visible SKU code in the text may still be answered.
+        main_name, candidates = "", []
     # A visible main SKU/title (e.g. one post showing 4 colours of
     # the SAME product) wins over an ambiguous flag — never erase it.
-    ambiguous = (data.get("ambiguous") is True and len(candidates) > 1
-                 and not main_sku)
+    ambiguous = (kind == "product"
+                 and data.get("ambiguous") is True
+                 and len(candidates) > 1 and not main_sku)
     return {
         "kind": kind,
         "sku": "" if ambiguous else main_sku,
@@ -1105,7 +1122,7 @@ def parse_screenshot_extraction(reply):
         "ambiguous": ambiguous,
         "candidates": candidates[:4],
         "visible_text": re.sub(r"\s+", " ",
-                               str(data.get("visible_text") or ""))[:200],
+                               str(data.get("visible_text") or ""))[:500],
     }
 
 
@@ -1147,6 +1164,11 @@ def _merge_ocr(infos):
     for info in infos:
         if info.get("name") or info.get("candidates"):
             return info
+    non_product = [i for i in infos if i.get("kind") in
+                   ("text", "app_ui", "other")]
+    if non_product:
+        return max(non_product,
+                   key=lambda i: len(i.get("visible_text") or ""))
     return infos[0]
 
 
@@ -1208,6 +1230,12 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
 
     info = _merge_ocr(run_round(variants[0][0], variants[0][1]))
     if info.get("sku") or info.get("name"):
+        return info
+    if info.get("kind") in ("text", "app_ui", "other") \
+            and info.get("visible_text"):
+        # Understood non-product screenshot: do not retry text-band
+        # crops (they could hallucinate a product from comment
+        # text); the AI layer answers from this context.
         return info
     # Retry: text-band crops + alternate model, remaining keys first.
     alt_models = ["gemini-3.8-flash", "gemini-flash-latest"]

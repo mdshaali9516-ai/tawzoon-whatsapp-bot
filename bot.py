@@ -1197,7 +1197,7 @@ def _voice_fail_reply(sender):
 def _voice_fail_reset(sender):
     VOICE_FAILS.pop(sender, None)
 
-def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None):
+def _find_product_reply(text, has_image=False, image_bytes=None, image_mime=None):
     """Exact live product reply, invalid-code reply, fallback, or None.
 
     Screenshot/photo order (Sha Ali: screenshot must be understood):
@@ -1207,8 +1207,10 @@ def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None)
        clear main one -> ask which, never guess);
     3. site visual search, exact match only.
     A similar product is never claimed at any step. An app/other
-    screenshot (no product for sale) returns None so the AI layer
-    answers from what the screenshot shows.
+    screenshot (no product for sale) returns (None, info) so the
+    AI layer answers from the screenshot text + caption. A text/
+    comment/chat screenshot NEVER gets exact-product-not-found.
+    Returns (reply_or_None, screenshot_info_or_None).
     Name/SKU/plain digits/link text: live public product endpoints.
     None = not a product query; normal FAQ/AI flow continues.
     """
@@ -1218,22 +1220,30 @@ def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None)
         if sku:
             status, product = search_live_product_result(text)
             if status == "found" and product:
-                return format_product_reply(product)
+                return format_product_reply(product), None
             if status == "not_found":
-                return INVALID_SKU_REPLY
+                return INVALID_SKU_REPLY, None
         elif len((text or "").split()) >= 2 and not is_image_followup(text) \
                 and is_likely_product_query(text) \
                 and detect_intent(text, has_image=True) not in _PROTECTED_INTENTS:
             reply = _strict_name_reply(text)
             if reply:
-                return reply
+                return reply, None
         info = extract_screenshot_product_info(
             image_bytes=image_bytes, image_mime=image_mime,
             caption=text) or {}
-        if info.get("kind") in ("app_ui", "other") and not (
-                info.get("sku") or info.get("name")
-                or info.get("candidates")):
-            return None  # screenshot understood: not a product sale
+        if info.get("kind") in ("text", "app_ui", "other"):
+            # Comment/chat/text/app screenshot, no product for
+            # sale shown (Skyline live: Facebook replies thread +
+            # "কি প্রোডাক্ট আছে" got exact-not-found). Never visual
+            # search, never exact-not-found: AI answers from the
+            # screenshot text + caption. Only a visible SKU code
+            # in the text still gets its exact product reply.
+            if info.get("sku"):
+                reply = _strict_sku_reply(info["sku"])
+                if reply:
+                    return reply, None
+            return None, info
         if info.get("ambiguous"):
             cand_skus = {c["sku"] for c in info.get("candidates") or []
                           if c.get("sku")}
@@ -1242,52 +1252,60 @@ def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None)
                 # visible SKU is the answer, never ask/not-found.
                 reply = _strict_sku_reply(cand_skus.pop())
                 if reply:
-                    return reply
+                    return reply, None
             # Several products: try exact visual/category match
             # first; ask which only if that also fails.
             status, product, keywords = visual_search_live(
                 image_bytes, image_mime)
             if status == "found" and product:
-                return format_product_reply(product)
-            return _ambiguous_screenshot_reply(info.get("candidates") or [])
+                return format_product_reply(product), None
+            return _ambiguous_screenshot_reply(info.get("candidates") or []), None
         if info.get("sku"):
             reply = _strict_sku_reply(info["sku"])
             if reply:
-                return reply
+                return reply, None
             # Visible code not in TawZoon (or misread): try the
             # visible title, then visual — still exact only.
         if info.get("name") and not info.get("name_truncated"):
             reply = _strict_name_reply(info["name"])
             if reply:
-                return reply
+                return reply, None
         status, product, keywords = visual_search_live(image_bytes, image_mime)
         if status == "found" and product:
-            return format_product_reply(product)
+            return format_product_reply(product), None
         # STRICT: detected keywords / extracted names must never
         # claim a similar product as the pictured one.
         if status == "not_found":
-            return EXACT_NOT_FOUND_REPLY
-        return PRODUCT_FALLBACK
+            return EXACT_NOT_FOUND_REPLY, None
+        return PRODUCT_FALLBACK, None
     if sku:
         status, product = search_live_product_result(text)
         if status == "found" and product:
-            return format_product_reply(product)
+            return format_product_reply(product), None
         if status == "not_found":
-            return INVALID_SKU_REPLY
-        return PRODUCT_FALLBACK
+            return INVALID_SKU_REPLY, None
+        return PRODUCT_FALLBACK, None
     if any(word in low for word in _PROTECTED_TEXT):
-        return None
+        return None, None
     if detect_intent(text, has_image=has_image) in _PROTECTED_INTENTS:
-        return None
+        return None, None
     if not is_likely_product_query(text):
-        return None
+        return None, None
     status, product = search_live_product_result(text)
     if status == "found" and product:
-        return format_product_reply(product)
+        return format_product_reply(product), None
     # Category/unnamed product ask is conversational: AI asks
     # which exact one (home link appended by code), no template.
-    return None
+    return None, None
 
+
+
+def find_product_reply(text, has_image=False, image_bytes=None,
+                       image_mime=None):
+    """Reply only (see _find_product_reply)."""
+    return _find_product_reply(
+        text, has_image=has_image, image_bytes=image_bytes,
+        image_mime=image_mime)[0]
 
 
 # --- Reply-quality routing (15 Dec, Sha Ali: bot must attentively
@@ -1576,7 +1594,7 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
     short/varied-address/agent/sorry/office/no-pitch/link rules.
     AI down: one short honest check-kore-janacchi, varied.
     """
-    product_reply = find_product_reply(
+    product_reply, shot_info = _find_product_reply(
         text, has_image=has_image, image_bytes=image_bytes,
         image_mime=image_mime)
     if product_reply:
@@ -1585,14 +1603,49 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
     if intent in _DETERMINISTIC_INTENTS:
         return intent_reply(intent)  # order steps/emergency facts
     if has_image:
-        # App/other screenshot: AI explains what it shows.
+        # Non-product screenshot (comment/chat/text/app/other):
+        # AI reads the screenshot text + caption and answers in
+        # that context — never exact-product-not-found. Product
+        # photos never reach here (exact search above unchanged).
+        visible = (shot_info or {}).get("visible_text") or ""
+        if visible or (shot_info or {}).get("kind"):
+            message = (
+                "Customer sent a screenshot that is NOT a product "
+                "photo (comment/chat/text/app screen). Read it and "
+                "answer the customer caption in that context, in "
+                "Bangla, short and natural. Never say an exact "
+                "product was not found, never invent a product, "
+                "price or SKU. If they ask what products there "
+                "are, say many kinds of products/categories are "
+                "on TawZoon and the home link below shows them "
+                "all; if the screenshot is about reselling/work "
+                "interest, mention wholesale-rate reselling "
+                "briefly. Write no links yourself.\n"
+                f"Screenshot text: {visible}\n"
+                f"Customer caption: {text or '(no caption)'}")
+        else:
+            message = (text or "Customer sent this screenshot. "
+                       "Explain in Bangla what this screen shows "
+                       "and help with it.")
         reply, provider = get_ai_reply(
-            text or "Customer sent this screenshot. Explain in Bangla "
-                    "what this screen shows and help with it.",
-            image_bytes=image_bytes, image_mime=image_mime, context=context)
+            message, image_bytes=image_bytes,
+            image_mime=image_mime, context=context)
         if reply:
             print(f"Answered by {provider} (screenshot).", flush=True)
-            return _with_links(reply, intent, text, context)
+            out = _with_links(reply, intent, text, context)
+            # Reselling-interest screenshot + products/work ask:
+            # home link (above) plus the work links, as fits.
+            ctx_all = (visible + " " + (text or "")).lower()
+            if intent in ("products_list", "all_products",
+                          "products_work") and any(
+                    w in ctx_all for w in (
+                        "রিসেল", "resell", "পাইকারি",
+                        "কাজ করতে আগ্রহী", "kaj korte")) \
+                    and _DL not in out:
+                if _SITE not in out:
+                    out = out.rstrip() + "\n" + _SITE
+                out = out.rstrip() + "\n\n" + LINKS_BLOCK
+            return out
         return _with_links(_ai_down_fallback(context), intent, text, context)
     reply, provider = get_ai_reply(text, context=context)
     if reply:
