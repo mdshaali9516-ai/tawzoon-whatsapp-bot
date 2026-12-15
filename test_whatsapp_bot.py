@@ -1059,8 +1059,11 @@ for _q in ("hi","k apny","bujlam na","many ki.","assa bujsi akhone ki hoy",
           and "download" not in _r and "register" not in _r,_r)
 check("AI called for every conversational topic",len(_calls)==10,_calls)
 # validation: short 1-2 sentences, no AI links/pitch/fixed hello
-check("validation 3-sentence beautiful ok, 4 rejected",
-      ai.validate_reply("একটা কথা। আরেকটা কথা। তৃতীয় কথা।","hi","")
+check("validation casual 2-sentence ok, 3 rejected (join 3 ok)",
+      ai.validate_reply("একটা কথা। আরেকটা কথা।","hi","")
+      and not ai.validate_reply("একটা কথা। আরেকটা কথা। তৃতীয় কথা।","hi","")
+      and ai.validate_reply("একটা কথা। আরেকটা কথা। তৃতীয় কথা।",
+          "ami kaj korte chai","")
       and not ai.validate_reply("এক। দুই। তিন। চার।","hi","")
       and not ai.validate_reply("বলুন। https://tawzoon.ai.studio/","hi","")
       and not ai.validate_reply("হ্যালো স্যার, বলুন।","hi","")
@@ -1098,7 +1101,7 @@ check("repair adds sorry and office facts",
           "tumi vul reply diso, office kothay ki kaj koren",""),"")
 check("validate reason exact",
       ai._validate_reason("হ্যালো স্যার, বলুন।","hi","")=="fixed-hello"
-      and ai._validate_reason("এক। দুই। তিন। চার।","hi","")=="too-long"
+      and ai._validate_reason("এক। দুই। তিন।","hi","")=="too-long"
       and ai._validate_reason("বলুন।","hi","")=="","")
 check("600 char beautiful allowed",
       ai.validate_reply("গুছিয়ে বলছি, " + "কথাটা সহজ করে বুঝিয়ে দিচ্ছি, " * 12 + "শেষে ঠিকটা জানাচ্ছি।","hi",""),"")
@@ -1190,6 +1193,67 @@ check("outside topic in-topic no pitch/links",
       "আবহাওয়া" in _r and "রিসেলিং" not in _r
       and "tawzoon.ai.studio" not in _r,_r)
 bot.get_ai_reply=_mock_ai_understand
+
+
+# --- communication polish (live: team identity, formal long,
+# double comma/title, assa push, unneeded sorry) ---
+for _bad in ("আমি TawZoon টিম থেকে বলছি, সাহায্য করছি।",
+             "আমি TawZoon টিমের একজন, বলুন।",
+             "টিমের পক্ষ থেকে বলছি, বলুন।",
+             "আমাদের টিম থেকে বলছি।",
+             "আমি একজন মানুষ, বলুন।",
+             "আমি টিমের সদস্য, বলুন।"):
+    _r=ai.repair_reply(_bad,"k apny","")
+    check(f"polish identity variant {_bad[:18]}",
+          "এজেন্ট" in _r and "টিম" not in _r and "মানুষ" not in _r
+          and ai.validate_reply(_r,"k apny",""),_r)
+_r=ai.repair_reply("অফিস মোহাম্মদপুরে, এখানে টিমের কাজ আর রিসেলিং হয়।",
+    "office kothay ki kaj koren","")
+check("polish legit team-work fact kept",
+      "টিমের কাজ" in _r and ai.validate_reply(
+          _r,"office kothay ki kaj koren",""),_r)
+_r=ai.repair_reply("আন্তরিকভাবে ক্ষমাপ্রার্থী স্যার, ভুল রিপ্লাই দিয়েছি। "
+    "ঠিকটা হলো অফিস মোহাম্মদপুরে। আরেকটা লম্বা লাইন এখানে।",
+    "tumi vul reply diso","")
+check("polish formal sorry casual short",
+      "আন্তরিকভাবে" not in _r and "ক্ষমাপ্রার্থী" not in _r
+      and "দুঃখিত" in _r and len(ai._sentences(_r))<=2
+      and ai.validate_reply(_r,"tumi vul reply diso",""),_r)
+_r=ai.repair_reply("দুঃখিত স্যার, অফিস মোহাম্মদপুরে। এখানে রিসেলিং হয়।",
+    "office kothay ki kaj koren","")
+check("polish no sorry for voice office question",
+      "দুঃখিত" not in _r and "স্যার" not in _r
+      and "মোহাম্মদপুর" in _r
+      and ai.validate_reply(_r,"office kothay ki kaj koren",""),_r)
+check("polish unneeded sorry rejected raw",
+      ai._validate_reason("দুঃখিত, অফিস মোহাম্মদপুরে।",
+          "office kothay","")=="unneeded-sorry","")
+_r=ai.repair_reply("জি স্যার,, ড্যাশবোর্ডে ব্যালেন্স দেখতে পারবেন, স্যার।",
+    "dashboard link den","")
+check("polish double comma/title repaired",
+      ",," not in _r and _r.count("স্যার")==1
+      and ai.validate_reply(_r,"dashboard link den",""),_r)
+for _i in range(5):
+    _r=bot.add_respect("ড্যাশবোর্ডে,, ব্যালেন্স দেখতে পারবেন, স্যার।\n"
+        "https://tawzoon.ai.studio/dashboard","Rahim",sender="polish1")
+    check(f"polish add_respect no double comma/title {_i}",
+          ",," not in _r and _r.count("স্যার")==1,_r)
+_r=ai.repair_reply("এখন রিসেলিং শুরু করুন, আয় হবে। "
+    "নাকি প্রোডাক্টের দাম জানতে চান?","assa bujsi akhone ki hoy","")
+check("polish assa choice not reselling push",
+      "রিসেলিং" not in _r and "প্রোডাক্টের দাম" in _r
+      and ai.validate_reply(_r,"assa bujsi akhone ki hoy",""),_r)
+_r=ai.repair_reply("আজকের আবহাওয়ার ঠিক খবরটা আমার কাছে নাই। "
+    "বাইরে গেলে ছাতা রাখলে ভালো হবে। আরেকটা বাড়তি লাইন।",
+    "ajke weather kemon hobe","")
+check("polish weather casual 2 sentences",
+      len(ai._sentences(_r))<=2
+      and ai.validate_reply(_r,"ajke weather kemon hobe",""),_r)
+check("polish prompt casual agent assa",
+      "1-2 short casual" in ai.SYSTEM_PROMPT
+      and "আন্তরিকভাবে" in ai.SYSTEM_PROMPT
+      and "next-step CHOICE" in ai.SYSTEM_PROMPT
+      and "at most ONCE" in ai.SYSTEM_PROMPT,"")
 
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))

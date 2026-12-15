@@ -652,9 +652,20 @@ def _varied_address(reply, title, sender=None, context="",
         _ADDRESS_TURN[sender] = turn + 1
     else:
         turn = 0
+    # Double comma / double title never goes out (live dashboard).
+    reply = re.sub(r",\s*,+", ",", reply)
+    reply = re.sub(rf"({title})(\s*[,।]?\s*\1)+", r"\1", reply)
+    _parts = reply.split(title)
+    if len(_parts) > 2:  # title once only, keep the first
+        reply = _parts[0] + title + "".join(_parts[1:])
+        reply = re.sub(r"\s+([।,!?])", r"\1", reply)
+        reply = re.sub(r",\s*([।!?])", r"\1", reply)
+    reply = reply.lstrip(" ,")
     # A sorry that already carries the title is natural as-is.
     if reply.startswith(("দুঃখিত " + title, "সরি " + title)):
         return reply
+    if title in reply:
+        return reply  # already addressed once; never double স্যার
     form = turn % 5
     if form == 0:
         return f"জি {title}, " + reply
@@ -671,7 +682,7 @@ def _varied_address(reply, title, sender=None, context="",
                     ("http://", "https://")):
                 m = re.search(r"([।!?])\s*$", ln)
                 if m:
-                    lines[i] = ln[:m.start()] + f", {title}" + m.group(1)
+                    lines[i] = ln[:m.start()].rstrip(" ,") + f", {title}" + m.group(1)
                 else:
                     lines[i] = ln.rstrip() + f", {title}।"
                 return "\n".join(lines)
