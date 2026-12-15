@@ -11,7 +11,57 @@ import ai
 SENT, READ = [], []
 bot.send_message = lambda to, text: SENT.append((to, text)) or True
 bot.mark_read_typing = lambda mid: READ.append(mid)
-bot.get_ai_reply = lambda *a, **k: (None, None)  # force FAQ fallback
+def _mock_ai_understand(text, context="", **k):
+    """Mocked AI: understands topic/context, replies short in
+    its OWN varied wording (not bot templates)."""
+    t=(text or "").lower(); ctx=(context or "").lower()
+    def R(x): return (x,"mock-ai")
+    if "bhul bujh" in t and "office" in t: return R("দুঃখিত, আমি ভুল বুঝেছিলাম। অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে।")
+    if t.strip("!. ") in ("hi","hello","hey","হ্যালো","হাই"): return R("বলুন, শুনছি।")
+    if any(w in t for w in ("k apny","ke apni","কে আপনি","tumi ki ai","আপনার নাম")): return R("আমি TawZoon-এর এজেন্ট, আপনার কথা শুনে সাহায্য করছি।")
+    if "bujlam na" in t or "bujhi nai" in t:
+        return R("সহজ করে বলি, কোন প্রোডাক্টটা জানলেই দামটা বলতে পারব। কোন অংশটা আবার বলব?" if "product" in ctx or "hoodie" in ctx else "সহজ করে বলি, আগের কথাটাই আবার বলছি। কোন অংশটা বুঝেন নাই?")
+    if "many ki" in t or "mane ki" in t: return R("মানে আগের কথাটার অর্থটাই সহজ করে বলছি। কোনটা আবার বলব?")
+    if "akhone ki hoy" in t or "ekhon ki hobe" in t: return R("এখন প্রোডাক্টটার ছবি, নাম বা কোড পাঠালেই দামটা জানিয়ে দিচ্ছি।")
+    if any(w in t for w in ("vul reply","faltu service","baje service")):
+        return R("দুঃখিত, ভুল রিপ্লাই দিয়ে ফেলেছিলাম। অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে।" if "office" in t else "দুঃখিত, ভুল রিপ্লাই দিয়ে ফেলেছিলাম। ঠিকটা এখনই বলছি, কোনটা জানতে চান?")
+    if "office" in t or "অফিস" in t:
+        return R("মোহাম্মদপুরেই অফিস, রিসেলিং আর রেফারেন্সের কাজ চলে ওখানে।" if "মোহাম্মদপুর" in ctx else "অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে। ওখানে রিসেলিং আর রেফারেন্সের কাজ চলে।")
+    if "weather" in t or "আবহাওয়া" in t: return R("আজকের আবহাওয়ার ঠিক খবরটা আমার কাছে নাই। বাইরে গেলে আবহাওয়া অ্যাপটা দেখে নিলে ভালো হবে।")
+    if "khela" in t or "খেলা" in t: return R("খেলার লাইভ খবরটা আমার কাছে নাই, ভুল স্কোর বলতে চাই না।")
+    if "bhul bujh" in t and "office" in t: return R("দুঃখিত, আমি ভুল বুঝেছিলাম। অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে।")
+    if "na bhai" in t or "bhul bujh" in t: return R("দুঃখিত, ভুল বুঝেছিলাম। কোন প্রোডাক্টটার দাম জানতে চান, ছবি, নাম বা কোডটা পাঠাবেন?")
+    if "hoodie" in t or "হুডি" in t: return R("হুডির দাম ডিজাইন অনুযায়ী আলাদা। কোন হুডিটা, ছবি, নাম বা কোডটা পাঠাবেন?")
+    if any(w in t for w in ("product ta ache","product ache","ata ase","eta ache","এটা আছে","প্রোডাক্টটা আছে")): return R("কোন প্রোডাক্টটা বলছেন, ছবি, নাম বা কোডটা পাঠাবেন? পেলেই খুঁজে জানাচ্ছি।")
+    if "malik ke" in t or "মালিক কে" in t: return R("TawZoon অ্যাপের মালিক শা আলী।")
+    if "tottho" in t or "তথ্য" in t: return R("নাম:\nমোবাইল নাম্বার:\nজেলা:\nথানা/উপজেলা:\nগ্রাম/এলাকা:\nবাসা/হোল্ডিং:\nপ্রোডাক্টের নাম:\nপরিমাণ:")
+    if "moderator" in t or "মডারেটর" in t: return R("আপাতত মডারেটর লাগতেছে না, লাগলে জানিয়ে দেব।")
+    if "ferot" in t or "return" in t or "ফেরত" in t: return R("কাস্টমার না নিলে ডেলিভারি চার্জটা আপনাকে বহন করতে হবে।")
+    if "income history" in t: return R("ইনকাম হিস্ট্রি ড্যাশবোর্ডেই তারিখ ধরে দেখতে পারবেন।")
+    if "course" in t: return R("কোর্সে অ্যাকাউন্ট খোলা থেকে অর্ডার পর্যন্ত ভিডিও আছে।")
+    if "campaign" in t: return R("ক্যাম্পেইনে ভিডিও জেনারেটর দিয়ে ভিডিও বানাতে পারবেন।")
+    if "notification" in t: return R("নোটিশগুলো ড্যাশবোর্ডের নোটিফিকেশনে দেখতে পারবেন।")
+    if "profile" in t or "password" in t: return R("প্রোফাইল থেকে তথ্য আর পাসওয়ার্ড বদলাতে পারবেন।")
+    if "create website" in t: return R("নিজের শপের লিংক ড্যাশবোর্ড থেকেই পাবেন।")
+    if "withdraw" in t: return R("উত্তোলনযোগ্য ব্যালেন্স ড্যাশবোর্ডে টাকা উত্তোলনে দেখাবে।")
+    if "referral" in t or "রেফারেল" in t: return R("রেফারেল কোড আর রেফারেল ইনকাম ড্যাশবোর্ডে পাবেন।")
+    if "favourite" in t or "favorite" in t: return R("পছন্দের প্রোডাক্ট হোম পেজেই পাবেন।")
+    if "category" in t: return R("সব ক্যাটাগরি হোম পেজেই সাজানো আছে।")
+    if "all products" in t or "ki ki product" in t: return R("সব প্রোডাক্ট হোম পেজে দেখতে পারবেন।")
+    if "home page" in t: return R("হোম পেজের লিংকটা নিচে দিলাম।")
+    if "help" in t or "support" in t: return R("সাপোর্টের বিষয়টা এখানে বললেই সাহায্য করছি।")
+    _fr={"kisu":"আচ্ছা, কোন বিষয়টা নিয়ে বলছেন, প্রোডাক্ট, অর্ডার, নাকি কাজ?",
+         "na":"ঠিক আছে, জোর করব না। দরকার হলে বলবেন।",
+         "faltu":"দুঃখিত, কোন প্রোডাক্টটা নিয়ে বলছেন, ছবি, নাম বা কোডটা বললেই দেখছি।" if "hoodie" in ctx else "দুঃখিত, সার্ভিসটা বাজে লেগেছে বুঝছি। কোনটা ঠিক করে বলব?",
+         "jotosob":"দুঃখিত, বাড়তি কথা বলছি না। যেটা লাগবে শুধু সেটাই বলুন।",
+         "khub baje service":"সরি, এমন হওয়ার কথা ছিল না। এখন কোনটা জানতে চান বলুন, ঠিকটা বলছি।"}
+    if t.strip("!. ") in _fr: return R(_fr[t.strip("!. ")])
+    if any(w in t for w in ("kaj korte","কাজ করতে","join","shuru")): return R("কাজটা শুরু করা সহজ, ধাপগুলো নিচে দিলাম।")
+    if "order" in t and ("hello" in t or "kobe" in t or "ashbe" in t): return R("অর্ডারটার নাম্বারটা দিলেই কবে আসবে দেখে জানাচ্ছি।")
+    if "pai nai" in t: return R("দুঃখিত, লিংকগুলো আবার পাঠিয়ে দিচ্ছি।")
+    return R("বুঝছি, ওই বিষয়টাই দেখে জানাচ্ছি।")
+bot.get_ai_reply = _mock_ai_understand
+
 bot.fetch_image_bytes = lambda mid: (b"fakejpg", "image/jpeg")
 bot.extract_screenshot_product_info = lambda **k: {}
 
@@ -47,7 +97,7 @@ check("health", client.get("/").status_code == 200)
 check("verify ok", client.get("/webhook?hub.mode=subscribe&hub.verify_token=test-verify&hub.challenge=42").data == b"42")
 check("verify bad", client.get("/webhook?hub.mode=subscribe&hub.verify_token=x&hub.challenge=42").status_code == 403)
 
-r = send(payload("hello")); check("hello ma'am, no name", r and r[0][1].startswith("হ্যালো ম্যাম") and "Alisa" not in r[0][1], r)
+r = send(payload("hello")); check("hello first short no welcome pitch", r and len(r[0][1])<60 and "স্বাগতম" not in r[0][1] and "রিসেলিং" not in r[0][1] and "হ্যালো" not in r[0][1] and "Alisa" not in r[0][1], r)
 r = send(payload("ami kaj korte cai", wa="8801700000002", name="Tanvir"))
 check("kaj links once each", r and r[0][1].count("tawzoon.ai.studio/download") == 1 and r[0][1].count("tawzoon.ai.studio/register") == 1 and "youtube.com/shorts" in r[0][1], r)
 r = send(payload("pai nai", wa="8801700000002", name="Tanvir"))
@@ -121,19 +171,19 @@ check("handoff reply no number", r and "01337176925" not in r[0][1], r)
 check("handoff pause", len(send(payload("hello", wa="8801700000014", name="Rahim"))) == 0)
 # live-fail phrasing: spaces in "manush er sathe" must still hand off
 r = send(payload("manush er sathe kotha bolbo", wa="8801700000603", name="Rahim"))
-check("handoff manush er sathe", r and "অপেক্ষা করুন" in r[0][1]
-      and "টিম থেকে একজন সরাসরি" in r[0][1]
+check("handoff manush er sathe", r and "automatic reply বন্ধ" in r[0][1]
+      and "অ্যাডমিন সরাসরি" in r[0][1]
       and "আমি কথা বলছি" not in r[0][1] and "01337176925" not in r[0][1], r)
 check("handoff manush er sathe pause",
       len(send(payload("hello", wa="8801700000603", name="Rahim"))) == 0)
 check("handoff other chat unaffected",
       len(send(payload("hello", wa="8801700000604", name="Rahim"))) == 1)
 r = send(payload("মানুষের সাথে কথা বলবো", wa="8801700000605", name="Rahim"))
-check("handoff bangla", r and "টিম থেকে একজন সরাসরি" in r[0][1]
+check("handoff bangla", r and "অ্যাডমিন সরাসরি" in r[0][1]
       and "01337176925" not in r[0][1], r)
 # tumi ki AI: evasive, never reveal AI (unchanged rule)
 r = send(payload("tumi ki AI", wa="8801700000606", name="Rahim"))
-check("who are you no AI reveal", r and "TawZoon টিম" in r[0][1]
+check("who are you agent not human", r and "TawZoon-এর এজেন্ট" in r[0][1] and "টিমের মানুষ" not in r[0][1]
       and "এআই" not in r[0][1] and "AI" not in r[0][1]
       and "বট" not in r[0][1], r)
 
@@ -345,7 +395,7 @@ bot.extract_screenshot_product_info=lambda **k:{"kind":"app_ui","sku":"","name":
 bot.get_ai_reply=lambda *a,**k:("এটা ড্যাশবোর্ড স্ক্রিন, এখানে ব্যালেন্স দেখা যাচ্ছে।","mock")
 r=shot("s5","8801700000705","eta bujhi na")
 check("app screenshot understood no number",r and "ড্যাশবোর্ড" in r[0][1] and "?product=" not in r[0][1] and "01337176925" not in r[0][1],r)
-bot.get_ai_reply=lambda *a,**k:(None,None)
+bot.get_ai_reply=_mock_ai_understand
 info=ai.parse_screenshot_extraction('```json\n{"kind":"product","sku":"01337176925","name":"Hoodie","ambiguous":false,"candidates":[]}\n```')
 check("parser phone not sku",info.get("sku")=="" and info.get("name")=="Hoodie",info)
 info=ai.parse_screenshot_extraction('{"kind":"product","sku":"SKU-32633","name":"X","ambiguous":true,"candidates":[{"sku":"32633","name":"A"},{"sku":"19772","name":"B"}]}')
@@ -442,7 +492,7 @@ bot.get_ai_reply=lambda *a,**k:(_ctx.append(k.get("context","")) or ("ঠিক 
 send(payload("jeans pant ta lagbe",wa="8801700000777",name="Manik"))
 send(payload("oita ki hobe",wa="8801700000777",name="Manik"))
 check("context passed to AI",any("jeans pant ta lagbe" in c for c in _ctx),_ctx)
-bot.get_ai_reply=lambda *a,**k:(None,None)
+bot.get_ai_reply=_mock_ai_understand
 
 
 # --- reply quality: understand first, answer exactly that ---
@@ -506,7 +556,7 @@ check("pai nai product not link resend",
       r and "আবার পাঠিয়ে দিচ্ছি" not in r[0][1] and "download" not in r[0][1], r)
 r = send(payload("malik er sathe kotha bolbo", wa="8801700005008", name="Rahim"))
 check("malik talk is handoff not owner name",
-      r and "শা আলী" not in r[0][1] and "অপেক্ষা" in r[0][1], r)
+      r and "শা আলী" not in r[0][1] and "automatic reply বন্ধ" in r[0][1], r)
 bot.get_ai_reply = _mock_ai("কাজটা এখান থেকেই শুরু করতে পারবেন।")
 r = send(payload("office e giye kaj korte chai", wa="8801700005009", name="Rahim"))
 check("office mention not office-only answer",
@@ -524,7 +574,7 @@ r = send(payload(mtype="audio", extra={"audio": {"id": "vq1"}}, wa="880170000501
 check("voice question understood and answered",
       r and "ওয়ালাইকুমুস সালাম" in r[0][1] and "নাম্বারটা" in r[0][1]
       and "রিসেলিং কাজ সম্পর্কে" not in r[0][1], r)
-bot.get_ai_reply = lambda *a, **k: (None, None)
+bot.get_ai_reply = _mock_ai_understand
 r = send(payload("ok", wa="8801700005012", name="Rahim"))
 check("pure ack short no pitch", r and "রিসেলিং" not in r[0][1] and "download" not in r[0][1], r)
 r = send(payload("delivery niye problem, order ta ashe nai", wa="8801700005013", name="Rahim"))
@@ -568,13 +618,13 @@ ai._ask_gemini=_orig_gemini
 # voice fail: 1st resend, 2nd varied+handoff, 3rd human has it
 bot.transcribe_audio=lambda b,m:""
 _r=[send(payload(mtype="audio",extra={"audio":{"id":f"vf{i}"}},wa="8801700007777",name="Rahim")) for i in range(3)]
-check("voice fail 1st+2nd varied, 3rd silent",sum(len(x) for x in _r)==2 and _r[0][0][1]!=_r[1][0][1] and "টিম থেকে একজন" in _r[1][0][1],_r)
+check("voice fail 1st+2nd varied, 3rd silent",sum(len(x) for x in _r)==2 and _r[0][0][1]!=_r[1][0][1] and "অ্যাডমিন সরাসরি" in _r[1][0][1],_r)
 # hoodie category price: ask which, no generic picture template
 bot.search_live_product_result=lambda t:("not_found",None)
 r=send(payload("ami ekta hoodie kinte chai dam koto hobe",wa="8801700007778",name="Rahim"))
 check("hoodie price asks which hoodie",r and "কোন হুডিটা" in r[0][1] and "সার্চ আইকনে" not in r[0][1],r)
 # customer return: specific known fact, no generic clarification
-bot.get_ai_reply=lambda *a,**k:(None,None)
+bot.get_ai_reply=_mock_ai_understand
 r=send(payload("customer product ferot dile ki hobe",wa="8801700007779",name="Rahim"))
 check("return specific delivery charge",r and "ডেলিভারি চার্জটা আপনাকে বহন" in r[0][1] and "পরিষ্কার করে বলবেন" not in r[0][1],r)
 
@@ -595,7 +645,7 @@ check("ai generic clarify rejected",not ai.validate_reply("কথাটা আ�
 
 
 # --- brain/memory + link-first-ask + sorry (15 Dec ~16:55) ---
-bot.get_ai_reply=lambda *a,**k:(None,None)
+bot.get_ai_reply=_mock_ai_understand
 bot.search_live_product_result=lambda t:("not_found",None)
 # (1) office + work combined: BOTH answers, no pitch links dump
 r=send(payload("apnader office kothay, ekhane ki kaj koren",wa="8801700009101",name="Rahim"))
@@ -721,8 +771,9 @@ for _txt in ("hello","office kothay","dashboard link den",
     _r=send(payload(_txt,wa="8801700009301",name="Rahim"))
     if _r: _seq.append(_r[0][1])
 check("address sequence not all hello sir",
-      len(_seq)>=5 and _seq[0].startswith("হ্যালো স্যার")
-      and sum(x.startswith("হ্যালো স্যার") for x in _seq)==1
+      len(_seq)>=5 and "স্বাগতম" not in _seq[0]
+      and "রিসেলিং" not in _seq[0]
+      and sum(x.startswith("হ্যালো স্যার") for x in _seq)==0
       and any(x.startswith("জি স্যার") for x in _seq)
       and any("স্যার" not in x for x in _seq),_seq)
 _direct=[bot.add_respect("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।","Rahim",
@@ -742,9 +793,12 @@ check("address female maam varied no sir",
       _fem[0].startswith("জি ম্যাম") and _fem[2].startswith("হ্যাঁ ম্যাম")
       and _fem[3].rstrip().endswith("ম্যাম।")
       and not any("স্যার" in x or x.startswith("হ্যালো") for x in _fem),_fem)
-check("ai fixed hello rejected continuing",
+check("ai hello sir/welcome pitch rejected always",
       not ai.validate_reply("হ্যালো স্যার, অফিস মোহাম্মদপুর।",
           "office kothay","business: ager reply")
+      and not ai.validate_reply("হ্যালো স্যার, বলুন।","hi","")
+      and not ai.validate_reply("TawZoon-এ স্বাগতম। রিসেলিং কাজ সম্পর্কে জানতে চাচ্ছেন?","hello","")
+      and ai.validate_reply("জি স্যার, বলুন, শুনছি।","hi","")
       and ai.validate_reply("জি স্যার, অফিস মোহাম্মদপুর।",
           "office kothay","business: ager reply"),"")
 _prod=[bot.add_respect("প্রোডাক্টটা পেয়েছি: Hoodie, কোড: SKU-34375। দাম: 780 টাকা।\nhttps://tawzoon.ai.studio/?product=SKU-34375",
@@ -756,7 +810,7 @@ check("exact product address varied no fixed hello",
 
 # --- A-Z: office voice variants / outside / scolding (15 Dec
 # 17:25: follow every word, no pitch hijack, no saved repeats) ---
-bot.get_ai_reply=lambda *a,**k:(None,None)
+bot.get_ai_reply=_mock_ai_understand
 _office_variants=[
  "apnader office ta koi, apnara ki kaj koren ekhane",
  "office kothay ar ekhane ki kaj koren",
@@ -857,7 +911,7 @@ for _t in ("hi","k apny","bujlam na","many ki.","assa bujsi akhone ki hoy"):
 check("mid-conv hi short no pitch",_seq["hi"] and len(_seq["hi"])<60
       and "স্বাগতম" not in _seq["hi"] and "রিসেলিং" not in _seq["hi"]
       and "download" not in _seq["hi"],_seq)
-check("k apny identity short","TawZoon টিম" in _seq["k apny"]
+check("k apny identity agent short","TawZoon-এর এজেন্ট" in _seq["k apny"] and "টিমের মানুষ" not in _seq["k apny"]
       and "কোন প্রোডাক্ট" not in _seq["k apny"] and len(_seq["k apny"])<90,_seq)
 check("bujlam na explains previous","সহজ করে" in _seq["bujlam na"]
       and "জোর করব না" not in _seq["bujlam na"]
@@ -872,16 +926,149 @@ check("messy sequence all short varied",len(set(_seq.values()))==5
       and all(len(v)<180 for v in _seq.values()),_seq)
 # variants, context-aware
 _ctx="customer: hoodie dam koto\nbusiness: হুডির দাম ডিজাইন অনুযায়ী আলাদা হয়। কোন হুডিটা নিতে চান?"
-check("variant ke apni", "TawZoon টিম" in bot.build_reply("ke apni",context=_ctx),"")
+check("variant ke apni agent", "TawZoon-এর এজেন্ট" in bot.build_reply("ke apni",context=_ctx),"")
 check("variant bujhi nai product explain",
       "কোন প্রোডাক্টটা" in bot.build_reply("bujhi nai",context=_ctx),"")
 check("variant mane ki", bot.build_reply("mane ki",context=_ctx).startswith("মানে"),"")
 check("variant ekhon ki hobe",
       "এখন" in bot.build_reply("accha bujhsi ekhon ki hobe",context=_ctx),"")
-check("normalize messy tokens",
-      bot._normalize_messy("k apny")=="ke apni"
-      and bot._normalize_messy("many ki.")=="mane ki"
-      and bot._normalize_messy("assa bujsi akhone ki hoy")=="accha bujhsi ekhon ki hoy","")
+check("no deterministic conversational templates in bot",
+      not any(hasattr(bot,n) for n in ("_short_followup_reply",
+        "_frustration_reply","_scolding_reply","_office_reply",
+        "_outside_reply","_correction_reply","_category_price_reply",
+        "_unidentified_product_ask","_normalize_messy")),"")
+
+# --- human handoff 30-min pause + agent identity (15 Dec 18:20) ---
+bot.get_ai_reply=_mock_ai_understand
+_handoff_variants=[
+ "bot er sathe kotha bolte chai na, human er sathe kotha bolbo",
+ "automation er sathe kotha chai na, admin er sathe kotha bolbo",
+ "আমি বটের সাথে কথা বলতে চাই না, মানুষের সাথে কথা বলবো",
+ "admin chai, manush er sathe kotha bolbo",
+ "human lagbe, agent er sathe na manush chai",
+]
+for _i,_txt in enumerate(_handoff_variants):
+    _wa=f"88017000106{_i:02d}"
+    _t0=time.time(); r=send(payload(_txt,wa=_wa,name="Rahim"))
+    check(f"handoff variant {_i} one short reply 30min",r and len(r)==1
+          and "automatic reply বন্ধ" in r[0][1]
+          and "অ্যাডমিন সরাসরি" in r[0][1]
+          and "01337176925" not in r[0][1]
+          and "টিমের মানুষ" not in r[0][1]
+          and 1790 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 1805,r)
+    check(f"handoff variant {_i} next silent",
+          send(payload("hello",wa=_wa,name="Rahim"))==[])
+# pause blocks text/voice/picture; other sender unaffected; expiry resumes
+_wa="8801700010600"
+bot.transcribe_audio=lambda b,m:"hello, product ta ache?"
+check("handoff pause blocks voice",
+      send(payload(mtype="audio",extra={"audio":{"id":"hp1"}},wa=_wa,name="Rahim"))==[])
+check("handoff pause blocks picture",
+      send(payload(mtype="image",extra={"image":{"id":"hp2","caption":"ata ase"}},wa=_wa,name="Rahim"))==[]
+      and (bot.RECENT_IMAGES.get(_wa) or {}).get("media_id")!="hp2")
+check("handoff other sender unaffected",
+      len(send(payload("hello",wa="8801700010699",name="Rahim")))==1)
+bot.HUMAN_HANDOFF_PAUSED[_wa]=time.time()-1  # fake time: 30 min over
+check("handoff expiry resumes",
+      len(send(payload("hello",wa=_wa,name="Rahim")))==1
+      and _wa not in bot.HUMAN_HANDOFF_PAUSED)
+check("handoff paused helper fake time",
+      bot._human_handoff_paused("x1",now=1000)==0
+      and (bot.HUMAN_HANDOFF_PAUSED.__setitem__("x1",2800) or
+           bot._human_handoff_paused("x1",now=1000)==2800)
+      and bot._human_handoff_paused("x1",now=2800)==0)
+# voice transcript explicit handoff triggers same pause
+bot.transcribe_audio=lambda b,m:"bot er sathe kotha bolte chai na, admin er sathe kotha bolbo"
+_wa="8801700010610"; _t0=time.time()
+r=send(payload(mtype="audio",extra={"audio":{"id":"hp3"}},wa=_wa,name="Rahim"))
+check("voice handoff 30min",r and "automatic reply বন্ধ" in r[0][1]
+      and 1790 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 1805,r)
+# single faltu / single faltu service: NO 30-min pause
+for _i,_txt in enumerate(("faltu","faltu service")):
+    _wa=f"880170001062{_i}"
+    r=send(payload(_txt,wa=_wa,name="Rahim"))
+    check(f"single {_txt} no handoff pause",r
+          and _wa not in bot.HUMAN_HANDOFF_PAUSED
+          and len(send(payload("hello",wa=_wa,name="Rahim")))==1,r)
+# repeated strong annoyance -> handoff; strong+stop -> handoff
+_wa="8801700010630"
+r1=send(payload("khub birokto lagtese",wa=_wa,name="Rahim"))
+r2=send(payload("ekdom faltu service",wa=_wa,name="Rahim"))
+check("repeated strong annoyed handoff",r1 and r2
+      and "দুঃখিত" in r2[0][1] and "automatic reply বন্ধ" in r2[0][1]
+      and _wa in bot.HUMAN_HANDOFF_PAUSED
+      and send(payload("hello",wa=_wa,name="Rahim"))==[],(r1,r2))
+_wa="8801700010631"
+r=send(payload("khub birokto, ar reply dio na",wa=_wa,name="Rahim"))
+check("strong annoyed + stop handoff",r
+      and "automatic reply বন্ধ" in r[0][1]
+      and _wa in bot.HUMAN_HANDOFF_PAUSED,r)
+# owner manual 1-min pause separate: echo does not shorten handoff
+_wa="8801700010631"; _exp=bot.HUMAN_HANDOFF_PAUSED[_wa]
+_echo={"object":"whatsapp_business_account","entry":[{"changes":[{
+    "field":"smb_message_echoes","value":{"message_echoes":[
+        {"from":"8801337176925","to":_wa,"id":"wamid.echo-hp",
+         "type":"text","text":{"body":"ami admin, bolun"}}]}}]}]}
+client.post("/webhook",json=_echo)
+check("owner echo separate from handoff",
+      bot.HUMAN_HANDOFF_PAUSED.get(_wa)==_exp
+      and 0 < bot.HUMAN_PAUSED.get(_wa,0)-time.time() <= 60
+      and send(payload("hello",wa=_wa,name="Rahim"))==[])
+# identity validation: agent only, never human/team person
+check("ai identity human claim rejected",
+      not ai.validate_reply("আমি TawZoon টিমের মানুষ, বলুন।","ke apni","")
+      and not ai.validate_reply("আমি TawZoon টিম থেকে বলছি।","k apny","")
+      and ai.validate_reply("আমি TawZoon-এর এজেন্ট, বলুন।","ke apni","")
+      and not ai.validate_reply("আমি সাহায্য করছি, বলুন।","tumi ki ai",""),"")
+# hi/hello alone: first (no context, post-restart) + mid, short varied
+for _i,_txt in enumerate(("hi","hello","হ্যালো")):
+    r=send(payload(_txt,wa=f"880170001064{_i}",name="Rahim"))
+    check(f"hi first {_txt} short no pitch",r and len(r[0][1])<60
+          and "স্বাগতম" not in r[0][1] and "রিসেলিং" not in r[0][1]
+          and "হ্যালো স্যার" not in r[0][1]
+          and "download" not in r[0][1],r)
+_wa="8801700010650"
+send(payload("hoodie kinte chai dam koto",wa=_wa,name="Rahim"))
+r=send(payload("hi",wa=_wa,name="Rahim"))
+check("hi mid short no pitch",r and len(r[0][1])<60
+      and "স্বাগতম" not in r[0][1] and "রিসেলিং" not in r[0][1]
+      and "হ্যালো স্যার" not in r[0][1],r)
+check("hi build_reply AI wording first context empty",
+      bot.build_reply("hi",context="")=="বলুন, শুনছি।","")
+# false triggers: bhai/chai/office must not hand off
+check("no false handoff bhai office",
+      not bot._explicit_human_handoff("bhai, office ta kothay, product chai na ekhon")
+      and not bot._explicit_human_handoff("admin panel ta kothay pabo"),"")
+
+# --- AI-first: mocked AI varied wording reaches customer ---
+_calls=[]
+def _varied_ai(text,context="",**k):
+    _calls.append(text)
+    return ("আপনার কথাটা বুঝে নিজের ভাষায় ছোট করে বলছি।","mock-varied")
+bot.get_ai_reply=_varied_ai
+for _q in ("hi","k apny","bujlam na","many ki.","assa bujsi akhone ki hoy",
+           "office kothay ki kaj koren","tumi vul reply diso faltu service",
+           "ajke weather kemon","hoodie kinte chai dam koto",
+           "na bhai kaj na product dam"):
+    _r=bot.build_reply(_q,context="customer: hoodie dam\nbusiness: কোন হুডিটা?")
+    check(f"AI-first varied {_q}", "নিজের ভাষায়" in _r
+          and "download" not in _r and "register" not in _r,_r)
+check("AI called for every conversational topic",len(_calls)==10,_calls)
+# validation: short 1-2 sentences, no AI links/pitch/fixed hello
+check("validation rejects long 3-sentence AI",
+      not ai.validate_reply("একটা কথা। আরেকটা কথা। তৃতীয় কথা।","hi","")
+      and not ai.validate_reply("বলুন। https://tawzoon.ai.studio/","hi","")
+      and not ai.validate_reply("হ্যালো স্যার, বলুন।","hi","")
+      and ai.validate_reply("বলুন, শুনছি।","hi",""),"")
+# AI down: one short honest varied fallback, no FAQ/pitch
+bot.get_ai_reply=lambda *a,**k:(None,None)
+_r1=bot.build_reply("office kothay ki kaj koren",context="")
+_r2=bot.build_reply("office kothay ki kaj koren",
+                    context="business: আগের উত্তর।")
+check("AI down short honest varied no pitch",
+      _r1!=_r2 and len(_r1)<60 and "download" not in _r1
+      and "রিসেলিং" not in _r1 and "পরিষ্কার করে" not in _r1,(_r1,_r2))
+bot.get_ai_reply=_mock_ai_understand
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

@@ -47,7 +47,7 @@ LINKS_BLOCK = (
 # Emergency / human handoff on WhatsApp: no number is ever sent
 # back to a customer who is already chatting on WhatsApp.
 HANDOFF_REPLY = (
-    "ঠিক আছে, একটু অপেক্ষা করুন। আমাদের টিম থেকে একজন সরাসরি "
+    "ঠিক আছে, একটু অপেক্ষা করুন। আমাদের অ্যাডমিন সরাসরি "
     "আপনার সাথে এখানেই কথা বলবে।"
 )
 PRODUCT_FALLBACK_REPLY = (
@@ -262,17 +262,16 @@ def detect_intent(text, has_image=False):
 #  REPLIES — human, warm, short. Links only where they help.
 # ------------------------------------------------------------
 _REPLIES = {
-    "who_are_you": "আমি TawZoon টিম থেকে বলছি, আপনাকে সাহায্য করার জন্যই আছি। 😊 বলুন, কি জানতে চাচ্ছেন?",
+    "who_are_you": "আমি TawZoon-এর এজেন্ট, আপনাকে সাহায্য করার জন্যই আছি। বলুন, কি জানতে চাচ্ছেন?",
     "thanks": "আপনাকেও অনেক ধন্যবাদ। 😊 আর কিছু জানতে চাইলে বলবেন, আমি আছি।",
     "smalltalk": (
         "আমি ভালো আছি, আলহামদুলিল্লাহ। 😊 আপনি কেমন আছেন? "
         "আজ আপনাকে কিভাবে সাহায্য করতে পারি বলুন।"
     ),
-    "greeting": (
-        "TawZoon-এ স্বাগতম।\n"
-        "আপনি কি আমাদের রিসেলিং কাজ সম্পর্কে জানতে চাচ্ছেন? "
-        "বলুন, আমি বুঝিয়ে দিচ্ছি।"
-    ),
+    # hi/hello alone: short varied human reply, NEVER a
+    # welcome/reselling pitch (Sha Ali 15 Dec 18:22) — work
+    # pitch only on explicit work interest.
+    "greeting": "জি, বলুন।",
     "kaj_reseller": (
         "অবশ্যই, বলছি। 😊 TawZoon একটা রিসেলিং অ্যাপ — এখানে আপনি "
         "রিসেলিং করে আয় করতে পারবেন, আবার আপনার রেফারেন্সে কেউ "
