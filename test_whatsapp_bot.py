@@ -190,5 +190,47 @@ r = send(payload("ami kaj korte cai", wa="8801700000306", name="Tanvir"))
 check("work links unchanged", r and r[0][1].count("tawzoon.ai.studio/download") == 1 and "সার্চ আইকনে" not in r[0][1], r)
 
 
+# --- referral: dashboard/referral section, never onboarding links ---
+for i, q in enumerate(["referral", "referral income", "রেফারেল", "referral link den"]):
+    r = send(payload(q, wa=f"88017000004{i:02d}", name="Rahim"))
+    check(f"referral dashboard {q}", r and "tawzoon.ai.studio/dashboard" in r[0][1]
+          and "রেফারেল" in r[0][1] and "download" not in r[0][1]
+          and "register" not in r[0][1] and "youtube" not in r[0][1], r)
+
+# --- picture then separate follow-up text uses last picture ---
+bot.fetch_image_bytes = lambda mid: (b"denimshirt-" + str(mid).encode(), "image/jpeg")
+bot.visual_search_live = lambda b, m=None: ("not_found", None, [])
+bot.extract_product_query_from_image = lambda **k: "unknown thing"
+r = send(payload(mtype="image", extra={"image": {"id": "denim1", "caption": ""}},
+                 wa="8801700000500", name="Rahim"))
+check("picture alone fallback first", r and "?product=" not in r[0][1], r)
+# visual search now finds it; follow-up text must search the remembered picture
+bot.visual_search_live = lambda b, m=None: (
+    ("found", product_search.normalise_product(CATALOG[1]), ["SKU-32633"])
+    if b == b"denimshirt-denim1" else ("not_found", None, []))
+r = send(payload("ata ase", wa="8801700000500", name="Rahim"))
+check("follow-up ata ase finds last picture", r and "?product=SKU-32633" in r[0][1]
+      and "North Face Hoodie" in r[0][1], r)
+r = send(payload("eta ache?", wa="8801700000500", name="Rahim"))
+check("follow-up eta ache finds last picture", r and "?product=SKU-32633" in r[0][1], r)
+# no recent picture -> follow-up must not invent a product
+r = send(payload("ata ase", wa="8801700000501", name="Rahim"))
+check("ata ase no picture no product", not r or "?product=" not in r[0][1], r)
+# expired picture is forgotten
+bot.RECENT_IMAGES["8801700000500"]["at"] = time.time() - bot.RECENT_IMAGE_TTL - 1
+r = send(payload("eta nibo", wa="8801700000500", name="Rahim"))
+check("expired picture forgotten", not r or "?product=" not in r[0][1], r)
+
+# --- duplicates: same picture / same text get no second identical reply ---
+bot.visual_search_live = lambda b, m=None: ("found", product_search.normalise_product(CATALOG[1]), ["SKU-32633"])
+img = lambda mid, wa: payload(mtype="image", extra={"image": {"id": mid, "caption": ""}}, wa=wa, name="Rahim")
+check("picture first reply", len(send(img("dup1", "8801700000502"))) == 1)
+check("same picture again deduped", len(send(img("dup1", "8801700000502"))) == 0)
+check("same picture other sender replies", len(send(img("dup1", "8801700000503"))) == 1)
+check("text first reply", len(send(payload("dashboard link den", wa="8801700000504", name="Rahim"))) == 1)
+check("same text again deduped", len(send(payload("dashboard link den", wa="8801700000504", name="Rahim"))) == 0)
+check("follow-up repeat deduped", len(send(payload("ata ase", wa="8801700000500", name="Rahim"))) == 0)
+
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

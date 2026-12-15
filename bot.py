@@ -39,6 +39,15 @@ GRAPH = "https://graph.facebook.com/v21.0"
 SEEN_MESSAGE_IDS = deque(maxlen=500)
 HUMAN_PAUSED = {}  # wa_id -> expiry (owner manual reply / handoff)
 LINKS_SENT = set()
+# Last product picture per sender, so a follow-up text like
+# "ata ase" / "eta ache?" still searches that picture.
+RECENT_IMAGES = {}  # wa_id -> {bytes, mime, media_id, caption, at}
+RECENT_IMAGE_TTL = 600  # 10 minutes
+# Duplicate triggers (same picture bytes / same text re-delivered
+# or re-sent moments later) must not get a second identical reply.
+RECENT_TRIGGERS = {}  # (wa_id, kind, digest) -> expiry
+IMAGE_DEDUPE_TTL = 120
+TEXT_DEDUPE_TTL = 30
 
 app = Flask(__name__)
 
@@ -152,6 +161,38 @@ def fetch_image_bytes(media_id):
     return None, None
 
 
+_IMAGE_FOLLOWUP = re.compile(
+    r"^\s*(ata|eta|eita|oita|oi\s*ta|এটা|এইটা|ওইটা|ওটা)?\s*"
+    r"(ase|ache|ace|available|আছে|আসে)?\s*"
+    r"(nibo|kinbo|kinte\s*chai|nite\s*chai|dam|price|link|নিবো|কিনবো|দাম|লিংক)?\s*[?.!]*\s*$",
+    re.IGNORECASE)
+
+
+def is_image_followup(text):
+    """Short follow-up referring to the picture just sent:
+    'ata ase', 'eta ache?', 'এটা আছে', 'eta nibo', 'dam koto'."""
+    t = (text or "").strip().lower()
+    if not t or len(t) > 40:
+        return False
+    if "dam koto" in t or "দাম কত" in t:
+        return True
+    m = _IMAGE_FOLLOWUP.match(t)
+    # Must contain a demonstrative or an availability word —
+    # a bare "nibo"/"link" alone is not a picture follow-up.
+    return bool(m and (m.group(1) or m.group(2)))
+
+
+def _is_duplicate_trigger(sender, kind, digest, ttl):
+    now = time.time()
+    for key in [k for k, exp in RECENT_TRIGGERS.items() if exp <= now]:
+        del RECENT_TRIGGERS[key]
+    key = (sender, kind, digest)
+    if RECENT_TRIGGERS.get(key, 0) > now:
+        return True
+    RECENT_TRIGGERS[key] = now + ttl
+    return False
+
+
 def handle_message(message, profile_name="", contact_wa_id=None):
     print(f"Handle message type={message.get('type')}", flush=True)
     sender = str(message.get("from") or contact_wa_id or "")
@@ -165,7 +206,33 @@ def handle_message(message, profile_name="", contact_wa_id=None):
     is_image = message.get("type") == "image"
     image_bytes = image_mime = None
     if is_image:
-        image_bytes, image_mime = fetch_image_bytes((message.get("image") or {}).get("id"))
+        media_id = (message.get("image") or {}).get("id")
+        image_bytes, image_mime = fetch_image_bytes(media_id)
+        # Remember it: the customer often sends the picture first
+        # and only then asks "ata ase" in a separate message.
+        RECENT_IMAGES[sender] = {
+            "bytes": image_bytes, "mime": image_mime,
+            "media_id": media_id, "caption": text, "at": time.time()}
+        digest = hashlib.sha256(
+            image_bytes or str(media_id or "").encode()).hexdigest()
+        if _is_duplicate_trigger(sender, "image", digest, IMAGE_DEDUPE_TTL):
+            print("Duplicate picture — no second identical reply.", flush=True)
+            return
+    elif is_image_followup(text):
+        recent = RECENT_IMAGES.get(sender)
+        if recent and time.time() - recent["at"] <= RECENT_IMAGE_TTL:
+            is_image = True
+            image_bytes, image_mime = recent["bytes"], recent["mime"]
+            if not image_bytes and recent.get("media_id"):
+                image_bytes, image_mime = fetch_image_bytes(recent["media_id"])
+                recent["bytes"], recent["mime"] = image_bytes, image_mime
+            print("Follow-up text — searching last picture.", flush=True)
+    if message.get("type") == "text" and text:
+        digest = hashlib.sha256(
+            re.sub(r"\s+", " ", text.strip().lower()).encode()).hexdigest()
+        if _is_duplicate_trigger(sender, "text", digest, TEXT_DEDUPE_TTL):
+            print("Duplicate message — no second identical reply.", flush=True)
+            return
     if not text and not is_image:
         mark_read_typing(message.get("id"))
         send_message(sender, add_respect(

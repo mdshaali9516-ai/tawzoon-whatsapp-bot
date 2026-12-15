@@ -85,7 +85,9 @@ _INTENT_KEYWORDS = [
     ("notifications_help", ["notification", "নোটিফিকেশন", "notice", "নোটিশ"]),
     ("profile_account", ["profile", "প্রোফাইল", "password", "পাসওয়ার্ড", "login history", "লগইন হিস্ট্রি", "logout other", "অন্য ডিভাইস লগআউট"]),
     ("create_website", ["create website", "ওয়েবসাইট তৈরি", "nijer shop", "নিজের শপ", "shop link", "শপ লিংক", "website banabo", "ওয়েবসাইট বানাব"]),
-    ("referral_help", ["referral code", "রেফারেল কোড", "referral page", "রেফারেল পেজ", "referral link", "রেফারেল লিংক", "referral income kothay", "রেফারেল ইনকাম কোথায়"]),
+    # Bare "referral" must land here (dashboard/referral section),
+    # not in the general "reference" onboarding reply below.
+    ("referral_help", ["referral", "রেফারেল", "referral code", "রেফারেল কোড", "referral page", "রেফারেল পেজ", "referral link", "রেফারেল লিংক", "referral income", "রেফারেল ইনকাম"]),
     ("favorites_help", ["favourite", "favorite", "favourites", "favorites", "ফেভারিট", "wishlist", "উইশলিস্ট", "পছন্দের প্রোডাক্ট", "pochonder product"]),
     ("categories_help", ["category", "categories", "ক্যাটাগরি", "ক্যাটাগরী"]),
     ("all_products", ["all product", "all products", "সব প্রোডাক্ট", "সকল পণ্য", "shob product", "sob product"]),
