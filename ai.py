@@ -65,6 +65,8 @@ Facts (use only these — never invent anything else):
 - Reselling, reference income and team work are ALL running now. Reseller hiring is ongoing. Never say coming soon for these.
 - Moderator: for now no moderator is needed; if needed, customer will definitely be informed. Meanwhile offer reselling/other work forms.
 - This is NOT a fixed-salary job. Income comes from reselling and reference income; people can build a career and earn well.
+- Customer return/refusal: if a customer refuses, does not take, or returns an ordered product, that order's delivery charge must be borne by the reseller, the company will not bear it. Answer that directly; never ask a generic clarifying question. If they ask about an already-delivered return process beyond this, say you will check that order and let them know, and ask the order number/status specifically.
+- Product price for a category only (e.g. hoodie): price differs by design; ask which exact one (photo/name/code) and give home link; never a generic picture-search template, never invent a price.
 - Money: totally free, not even one taka needed, no advance taken. One rule: if a customer refuses/does not take an ordered product, that product's delivery charge must be borne by the reseller — the company will not bear it.
 - Account create: {REGISTER_LINK}
 - App download: {DOWNLOAD_LINK}
@@ -230,7 +232,7 @@ def provider_slots():
 # ------------------------------------------------------------
 #  PROVIDER CALLS
 # ------------------------------------------------------------
-def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image_mime=None, system_prompt=None, temperature=0.25, timeout=6, max_tokens=400, json_mode=False, audio_bytes=None, audio_mime=None):
+def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image_mime=None, system_prompt=None, temperature=0.25, timeout=6, max_tokens=400, json_mode=False, audio_bytes=None, audio_mime=None, no_thinking=False):
     parts = [{"text": message or "Customer sent this screenshot. Reply helpfully in Bangla."}]
     if audio_bytes:
         parts.append({"inline_data": {"mime_type": (audio_mime or "audio/ogg").split(";")[0],
@@ -260,8 +262,9 @@ def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image
                 "contents": [{"role": "user", "parts": parts}],
                 "generationConfig": {"temperature": temperature,
                     "maxOutputTokens": max_tokens,
-                    **({"responseMimeType": "application/json",
-                        "thinkingConfig": {"thinkingBudget": 0}} if json_mode else {})},
+                    **({"responseMimeType": "application/json"} if json_mode else {}),
+                    **({"thinkingConfig": {"thinkingBudget": 0}}
+                       if (json_mode or no_thinking) else {})},
             },
             timeout=timeout,
         )
@@ -272,9 +275,16 @@ def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image
         print(f"Gemini refused ({response.status_code}): {response.text[:200]}")
         return None
     try:
-        parts_out = response.json()["candidates"][0]["content"]["parts"]
-        return "".join(p.get("text", "") for p in parts_out).strip() or None
+        cand = response.json()["candidates"][0]
+        parts_out = cand["content"]["parts"]
+        out = "".join(p.get("text", "") for p in parts_out).strip()
+        if not out:
+            print(f"Gemini {model} empty reply "
+                  f"finish={cand.get('finishReason')}", flush=True)
+        return out or None
     except (KeyError, IndexError, TypeError):
+        print(f"Gemini {model} unparseable: {response.text[:200]}",
+              flush=True)
         return None
 
 
@@ -558,24 +568,107 @@ The speaker may use Bangla, Banglish or English. Return ONLY the
 transcript text, in the language/script they used, no explanation,
 no quotes, no translation. If there is no clear speech, return empty."""
 
+def _clean_transcript(reply):
+    text = re.sub(r"\s+", " ", str(reply or "")).strip()
+    text = re.sub(r"^```\w*\s*|\s*```$", "", text).strip(" \"'")
+    text = re.sub(r"^(transcript|transcription)\s*:\s*", "", text, flags=re.I)
+    if text.lower() in ("empty", "none", "no speech", "[no speech]",
+                        "no clear speech", "inaudible"):
+        return ""
+    return text[:1000]
+
+def _sniff_audio_mime(audio_bytes, audio_mime):
+    """Real container from magic bytes beats a wrong/absent
+    Content-Type (Messenger often serves octet-stream/mp4;
+    WhatsApp ogg/opus). Sending mp4 bytes as audio/ogg made
+    Gemini reject/empty-reply live."""
+    b = audio_bytes or b""
+    if b[:4] == b"OggS": return "audio/ogg"
+    if b[:4] == b"RIFF": return "audio/wav"
+    if b[:4] == b"fLaC": return "audio/flac"
+    if b[:3] == b"ID3" or b[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return "audio/mpeg"
+    if b[4:8] == b"ftyp": return "audio/mp4"
+    if b[:6] == b"#!AMR\n": return "audio/amr"
+    mime = (audio_mime or "").split(";")[0].strip().lower()
+    if mime in ("audio/opus", "audio/x-opus", "audio/oga"): return "audio/ogg"
+    if mime in ("audio/x-m4a", "audio/m4a"): return "audio/mp4"
+    if mime.startswith("audio/"): return mime
+    return "audio/ogg"
+
+def _groq_whisper(audio_bytes, mime):
+    """Dedicated speech-to-text when a Groq key exists."""
+    ext = {"audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a",
+           "audio/wav": "wav", "audio/flac": "flac",
+           "audio/amr": "amr"}.get(mime, "ogg")
+    model = _env("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo")
+    for name in ("GROQ_API_KEY", "GROQ_API_KEY_2"):
+        key = _env(name)
+        if not key: continue
+        try:
+            r = requests.post(
+                _env("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+                .rstrip("/") + "/audio/transcriptions",
+                headers={"Authorization": f"Bearer {key}"},
+                files={"file": (f"voice.{ext}", audio_bytes, mime)},
+                data={"model": model, "response_format": "json",
+                      "prompt": "Bangla, Banglish or English voice note."},
+                timeout=25)
+        except requests.RequestException as e:
+            print(f"Groq whisper failed: {e}", flush=True); continue
+        if r.status_code != 200:
+            print(f"Groq whisper refused ({r.status_code}): "
+                  f"{r.text[:200]}", flush=True); continue
+        try:
+            text = _clean_transcript(r.json().get("text"))
+        except ValueError:
+            text = ""
+        if text:
+            print(f"Voice transcribed by Groq whisper: {text[:120]}",
+                  flush=True)
+            return text
+    return ""
+
+# Models that actually hear audio on the free keys, best first.
+# REGRESSION (15 Dec live): default changed to gemini-2.0-flash
+# and the fallback list was [model, "gemini-2.0-flash"] — the
+# SAME failing model twice, so every voice failed identically.
+# flash-lite-latest is what worked before; keep it first and
+# never let an env GEMINI_MODEL override remove the fallbacks.
+_TRANSCRIBE_MODELS = ("gemini-flash-lite-latest", "gemini-flash-latest",
+                      "gemini-2.5-flash-lite", "gemini-2.5-flash",
+                      "gemini-2.0-flash")
+
 def transcribe_audio(audio_bytes=None, audio_mime=None):
-    """Voice note -> transcript via Gemini keys, rotating on failure.
-    Returns '' when no key / download / transcription fails."""
+    """Voice note -> transcript. Groq Whisper first (if key),
+    then Gemini across models x keys. '' only if all fail."""
     if not audio_bytes:
         return ""
-    mime=(audio_mime or "audio/ogg").split(";")[0].strip().lower()
-    if mime in ("audio/opus","audio/x-opus"): mime="audio/ogg"
-    if not mime.startswith("audio/"): mime="audio/ogg"
-    for name,kind,key,_u,model in provider_slots():
-        if kind!="gemini": continue
-        for mdl in dict.fromkeys([model,"gemini-2.0-flash"]):
-            reply=_ask_gemini(key,mdl,TRANSCRIBE_PROMPT,audio_bytes=audio_bytes,
-                audio_mime=mime,system_prompt=TRANSCRIBE_PROMPT,
-                temperature=0,timeout=25,max_tokens=600)
-            text=re.sub(r"\s+"," ",str(reply or "")).strip(" \"'")
-            if text and text.lower() not in ("empty","none","no speech","[no speech]"):
-                print(f"Voice transcribed by {name}: {text[:120]}",flush=True)
-                return text[:1000]
+    mime = _sniff_audio_mime(audio_bytes, audio_mime)
+    text = _groq_whisper(audio_bytes, mime)
+    if text:
+        return text
+    keys = [(n, k) for n, kind, k, _u, _m in provider_slots()
+            if kind == "gemini"]
+    models = list(dict.fromkeys(
+        ([_env("GEMINI_TRANSCRIBE_MODEL")] if _env("GEMINI_TRANSCRIBE_MODEL")
+         else []) + list(_TRANSCRIBE_MODELS)
+        + ([_env("GEMINI_MODEL")] if _env("GEMINI_MODEL") else [])))
+    attempts = 0
+    for mdl in models:
+        for name, key in keys[:3]:
+            attempts += 1
+            if attempts > 15: return ""
+            reply = _ask_gemini(key, mdl, TRANSCRIBE_PROMPT,
+                audio_bytes=audio_bytes, audio_mime=mime,
+                system_prompt=TRANSCRIBE_PROMPT, temperature=0,
+                timeout=20, max_tokens=2000, no_thinking=True)
+            text = _clean_transcript(reply)
+            if text:
+                print(f"Voice transcribed by {name}/{mdl}: "
+                      f"{text[:120]}", flush=True)
+                return text
+    print("Voice transcription failed on every provider", flush=True)
     return ""
 
 

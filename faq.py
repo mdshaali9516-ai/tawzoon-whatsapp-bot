@@ -161,6 +161,13 @@ _INTENT_KEYWORDS = [
         "অগ্রিম", "advance", "fee",
         "টাকা লাগে", "কোনো টাকা",
     ]),
+    ("customer_return", [
+        "ferot dile", "ferot dibe", "ferot dey", "ফেরত দিলে", "ফেরত দিবে",
+        "product ferot", "প্রোডাক্ট ফেরত", "return korle", "return dile",
+        "রিটার্ন করলে", "na nile ki hobe", "na nile ki", "না নিলে কি",
+        "না নিলে কী", "customer na nile", "কাস্টমার না নিলে",
+        "refuse korle", "delivery charge ke dibe", "ডেলিভারি চার্জ কে দিবে",
+    ]),
     ("product_price", [
         "দাম কত", "dam koto", "দাম", "price", "প্রাইস", "মূল্য", "কত টাকা",
         "showroom", "শোরুম", "delivery charge", "ডেলিভারি চার্জ",
@@ -300,6 +307,12 @@ _REPLIES = {
         "কোম্পানি বহন করবে না। এছাড়া ক্যারিয়ার হিসেবে কাজ করে ভালো "
         "ইনকাম করতে পারবেন।\n\n"
         + LINKS_BLOCK
+    ),
+    "customer_return": (
+        "কাস্টমার প্রোডাক্টটা না নিলে বা ফেরত দিলে ওই অর্ডারের "
+        "ডেলিভারি চার্জটা আপনাকে বহন করতে হবে, কোম্পানি বহন করবে না। "
+        "অর্ডারটা ডেলিভারি হয়ে গেছে কিনা আর অর্ডার নাম্বারটা জানালে, "
+        "ওই অর্ডারের বিষয়টা চেক করে জানাচ্ছি।"
     ),
     "product_price": PRODUCT_FALLBACK_REPLY,
     "screenshot": PRODUCT_FALLBACK_REPLY,

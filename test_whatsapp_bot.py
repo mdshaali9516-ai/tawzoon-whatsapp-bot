@@ -531,5 +531,43 @@ r = send(payload("delivery niye problem, order ta ashe nai", wa="8801700005013",
 check("problem not emergency handoff fallback",
       r and "টিম থেকে একজন" not in r[0][1], r)
 
+# --- voice transcription regression (15 Dec live: 3 voices, same
+# resend SMS; default model change killed transcription) ---
+import os as _os
+_os.environ["GEMINI_API_KEY"]="test-gemini-key"
+_os.environ.pop("GROQ_API_KEY",None); _os.environ.pop("GROQ_API_KEY_2",None)
+_calls=[]
+def _fake_gemini(key,model,*a,**k):
+    _calls.append(model)
+    return "ami hoodie kinte chai" if model=="gemini-flash-latest" else None
+_orig_gemini=ai._ask_gemini; ai._ask_gemini=_fake_gemini
+_t=ai.transcribe_audio(b"OggSfakeopus","audio/ogg; codecs=opus")
+check("transcribe falls through failing models",_t=="ami hoodie kinte chai" and _calls[0]=="gemini-flash-lite-latest",(_t,_calls))
+ai._ask_gemini=lambda *a,**k: None
+check("transcribe all fail returns empty",ai.transcribe_audio(b"OggSx","audio/ogg")=="")
+check("mime sniff mp4 beats octet-stream",ai._sniff_audio_mime(b"\x00\x00\x00\x18ftypmp42","application/octet-stream")=="audio/mp4")
+check("mime sniff ogg",ai._sniff_audio_mime(b"OggSxx","audio/opus")=="audio/ogg")
+ai._ask_gemini=_orig_gemini
+_os.environ["GROQ_API_KEY"]="test-groq-key"
+class _R:
+    status_code=200
+    def json(self): return {"text":"customer ferot dile ki hobe"}
+_orig_post=ai.requests.post; ai.requests.post=lambda *a,**k:_R()
+check("groq whisper used when key exists",ai.transcribe_audio(b"OggSx","audio/ogg")=="customer ferot dile ki hobe")
+ai.requests.post=_orig_post; _os.environ.pop("GROQ_API_KEY",None)
+# identical voice-fail SMS at most once per sender per 5 min
+bot.transcribe_audio=lambda b,m:""
+_r=[send(payload(mtype="audio",extra={"audio":{"id":f"vf{i}"}},wa="8801700007777",name="Rahim")) for i in range(3)]
+check("voice fail SMS once in 5min",sum(len(x) for x in _r)==1,_r)
+# hoodie category price: ask which, no generic picture template
+bot.search_live_product_result=lambda t:("not_found",None)
+r=send(payload("ami ekta hoodie kinte chai dam koto hobe",wa="8801700007778",name="Rahim"))
+check("hoodie price asks which hoodie",r and "কোন হুডিটা" in r[0][1] and "সার্চ আইকনে" not in r[0][1],r)
+# customer return: specific known fact, no generic clarification
+bot.get_ai_reply=lambda *a,**k:(None,None)
+r=send(payload("customer product ferot dile ki hobe",wa="8801700007779",name="Rahim"))
+check("return specific delivery charge",r and "ডেলিভারি চার্জটা আপনাকে বহন" in r[0][1] and "পরিষ্কার করে বলবেন" not in r[0][1],r)
+
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

@@ -191,6 +191,13 @@ def is_image_followup(text):
     if not t or len(t) > 40:
         return False
     if "dam koto" in t or "দাম কত" in t:
+        # "hoodie kinte chai dam koto" names the product — that
+        # is a category price ask, not a picture follow-up.
+        if any(w in t for w in ("hoodie","হুডি","jacket","জ্যাকেট",
+                "shirt","শার্ট","pant","প্যান্ট","panjabi","পাঞ্জাবি",
+                "shoes","জুতা","saree","শাড়ি","watch","ঘড়ি",
+                "bag","ব্যাগ","product","প্রোডাক্ট")):
+            return False
         return True
     if any(w in t for w in ("এটা কি নাই","এটা আছে নি","আছে নি","কি নাই","ache ni","ase ni","ki nai","বলছি এ","eta ki nai")):
         return True
@@ -300,7 +307,7 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         print(f"Voice transcript: {text[:120]!r}",flush=True)
         if not text:
             mark_read_typing(message.get("id"))
-            send_message(sender,add_respect("ভয়েসটা ঠিকমতো শুনতে পাই নাই, আরেকবার পাঠাবেন?",profile_name))
+            send_message(sender,add_respect("ভয়েসটা ঠিকমতো শুনতে পাই নাই, আরেকবার পাঠাবেন?",profile_name)) if _voice_fail_should_send(sender) else None
             return
     image_bytes = image_mime = None
     if is_image:
@@ -511,6 +518,45 @@ def _ambiguous_screenshot_reply(candidates):
             + "\n".join(lines))
 
 
+
+VOICE_FAIL_SENT = {}  # sender -> expiry; identical failure SMS
+VOICE_FAIL_TTL = 300  # at most once per sender per 5 minutes
+
+def _voice_fail_should_send(sender):
+    now = time.time()
+    if VOICE_FAIL_SENT.get(sender, 0) > now:
+        print("Voice fail SMS already sent <5min — suppressed.",
+              flush=True)
+        return False
+    VOICE_FAIL_SENT[sender] = now + VOICE_FAIL_TTL
+    return True
+
+_CATEGORY_WORDS = {
+    "hoodie": "হুডি", "হুডি": "হুডি", "jacket": "জ্যাকেট",
+    "জ্যাকেট": "জ্যাকেট", "shirt": "শার্ট", "শার্ট": "শার্ট",
+    "pant": "প্যান্ট", "প্যান্ট": "প্যান্ট", "panjabi": "পাঞ্জাবি",
+    "পাঞ্জাবি": "পাঞ্জাবি", "shoes": "জুতা", "জুতা": "জুতা",
+    "saree": "শাড়ি", "শাড়ি": "শাড়ি", "watch": "ঘড়ি",
+    "ঘড়ি": "ঘড়ি", "bag": "ব্যাগ", "ব্যাগ": "ব্যাগ",
+    "tshirt": "টি-শার্ট", "t-shirt": "টি-শার্ট",
+    "threepiece": "থ্রি-পিস", "three piece": "থ্রি-পিস",
+}
+
+def _category_price_reply(text):
+    """Category-only price/buy ask ("hoodie kinte chai dam
+    koto"): price differs by design, so ask WHICH exact one —
+    never the generic picture-search template, never invent
+    a price. None = not a category-only ask."""
+    low = (text or "").lower()
+    for word, bn in _CATEGORY_WORDS.items():
+        if word in low:
+            return (f"{bn}র দাম ডিজাইন অনুযায়ী আলাদা হয়। কোন "
+                    f"{bn}টা নিতে চান — ছবি, নাম বা কোডটা "
+                    f"পাঠাবেন? তাহলে ওইটারই সঠিক দাম, সাইজ আর "
+                    f"লিংক জানিয়ে দিচ্ছি। সব {bn} দেখতে:\n"
+                    "https://tawzoon.ai.studio/")
+    return None
+
 def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None):
     """Exact live product reply, invalid-code reply, fallback, or None.
 
@@ -601,7 +647,10 @@ def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None)
     cues = ("dam", "price", "kinbo", "kinte", "nite chai", "nibo",
             "product", "দাম", "কিনব", "কিনতে", "নিতে চাই", "প্রোডাক্ট", "পণ্য")
     if any(cue in low for cue in cues):
-        return PRODUCT_FALLBACK
+        return _category_price_reply(text) or (
+            "কোন প্রোডাক্টটার দাম জানতে চান — ছবি, নাম বা কোডটা "
+            "পাঠাবেন? তাহলে ওইটারই সঠিক দাম আর লিংক জানিয়ে "
+            "দিচ্ছি। সব প্রোডাক্ট দেখতে:\nhttps://tawzoon.ai.studio/")
     return None
 
 
