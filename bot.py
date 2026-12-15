@@ -1285,8 +1285,109 @@ def _de_generic(reply, text, context=""):
     return "আচ্ছা, বুঝছি। " + _topic_ask(text, context)
 
 
+# --- Short messy Banglish follow-ups (Sha Ali live 15 Dec
+# 18:16: hi / k apny / bujlam na / many ki / assa bujsi
+# akhone ki hoy all got big saved rule lines). Normalise the
+# abbreviations, then answer THAT short point from context
+# in 1-2 human sentences — never frustration/unknown lines. ---
+_MESSY_TOKENS = {
+    "k": "ke", "apny": "apni", "apne": "apni",
+    "bujlam": "bujhlam", "bujhlamna": "bujhlam na",
+    "bujhi": "bujhi", "bujsi": "bujhsi", "bujchi": "bujhsi",
+    "bujhsi": "bujhsi", "assa": "accha", "acha": "accha",
+    "akhone": "ekhon", "akhon": "ekhon", "ekhone": "ekhon",
+}
+def _normalize_messy(text):
+    t = " ".join(_norm_short(text).split())
+    # "many ki" = mane ki (only with ki; English "many" alone
+    # is not touched), "ki hoy/hobe" kept as the now-what ask.
+    t = re.sub(r"\bmany\s+ki\b", "mane ki", t)
+    t = re.sub(r"\bmane\s+ki\b", "mane ki", t)
+    return " ".join(_MESSY_TOKENS.get(w, w) for w in t.split())
+
+def _last_business(context):
+    lines = [ln[len("business:"):].strip()
+             for ln in (context or "").splitlines()
+             if ln.startswith("business:")]
+    return lines[-1] if lines else ""
+
+def _explain_previous(context="", mane=False):
+    """Explain the last point simply, ask which part — short,
+    from the actual last topic, never a big rule reply."""
+    last = _last_business(context)
+    blob = ((context or "") + " " + last).lower()
+    lead = "মানে " if mane else "সহজ করে বলি — "
+    if any(w in last for w in ("TawZoon টিম থেকে", "টিম থেকে বলছি")):
+        body = "আমি TawZoon টিমের মানুষ, আপনার কথা শুনে সাহায্য করছি।"
+        ask = "কোন অংশটা আরেকবার বলব?"
+    elif "?product=SKU-" in last or "প্রোডাক্টটা পেয়েছি" in last:
+        body = "ওই প্রোডাক্টটাই পাওয়া গেছে, দাম আর লিংক ওপরে দিয়েছি।"
+        ask = "কোনটা বুঝেন নাই — দাম, সাইজ, নাকি অর্ডার?"
+    elif any(w in blob for w in ("hoodie", "হুডি", "product",
+            "প্রোডাক্ট", "dam", "দাম", "ছবি")):
+        body = "কোন প্রোডাক্টটা, সেটা জানলেই ওইটার দাম আর লিংক বলতে পারব।"
+        ask = "ছবি, নাম বা কোড — কোনটা পাঠাতে পারবেন?"
+    elif "মোহাম্মদপুর" in last:
+        body = "অফিস মোহাম্মদপুরে, ওখানে রিসেলিংয়ের কাজ চলে।"
+        ask = "কোন অংশটা আরেকবার বলব — ঠিকানা, নাকি কাজটা?"
+    elif any(w in blob for w in ("order", "অর্ডার", "delivery",
+            "ডেলিভারি")):
+        body = "অর্ডারের বিষয়টাই বলছিলাম।"
+        ask = "কোন অংশটা বুঝেন নাই — অর্ডার করা, নাকি ডেলিভারি?"
+    elif last:
+        # Shorten the actual last point, strip links/address.
+        s = re.sub(r"https?://\S+", "", last)
+        s = re.sub(r"^(জি|হ্যাঁ|হ্যালো)\s*(স্যার|ম্যাম),?\s*", "", s)
+        s = re.split(r"(?<=[।!?])\s+", s.strip())[0].strip()
+        if len(s) > 110:
+            s = s[:110].rsplit(" ", 1)[0] + "…"
+        body = s if s.endswith(("।", "?", "!")) else s + "।"
+        ask = "কোন অংশটা বুঝেন নাই?"
+    else:
+        body = "আগের কথাটাই সহজ করে আবার বলছি।"
+        ask = "কোন বিষয়টা থেকে শুরু করব — প্রোডাক্ট, অর্ডার, নাকি কাজ?"
+    return lead + body + " " + ask
+
+def _short_followup_reply(text, context=""):
+    """Identity / didn't-understand / mane ki / now-what,
+    in messy Banglish or Bangla. None = not one of these."""
+    t = _normalize_messy(text)
+    if not t or len(t.split()) > 7:
+        return None
+    if t in ("ke apni", "ke tumi", "apni ke", "tumi ke",
+             "কে আপনি", "কে তুমি", "আপনি কে", "তুমি কে",
+             "apnar nam ki", "আপনার নাম কি"):
+        return "আমি TawZoon টিম থেকে বলছি, আপনার কথা শুনে সাহায্য করছি।"
+    if t in ("mane ki", "mane", "মানে কি", "মানে কী", "মানে"):
+        return _explain_previous(context, mane=True)
+    if t in ("bujhlam na", "bujhi nai", "bujhi na",
+             "bujhlamna", "bujhsi na", "বুঝলাম না", "বুঝি নাই",
+             "বুঝি না", "বুঝতে পারি নাই", "bujhina") or \
+            re.fullmatch(r"(accha )?(bujhlam na|bujhi nai)", t):
+        return _explain_previous(context)
+    if re.fullmatch(r"(accha )?(bujhsi|bujhi) ekhon ki (hoy|hobe)", t) or \
+            t in ("ekhon ki hoy", "ekhon ki hobe", "এখন কি হয়",
+                  "এখন কী হবে", "tarpor ki", "তারপর কি"):
+        blob = (context or "").lower()
+        if "?product=sku-" in blob or "প্রোডাক্টটা পেয়েছি" in blob:
+            return ("এখন ওই প্রোডাক্টটা নিতে চাইলে সাইজটা বলুন, "
+                    "অর্ডারের ধাপটা বলে দিচ্ছি।")
+        if any(w in blob for w in ("hoodie", "হুডি", "product",
+                "প্রোডাক্ট", "dam", "দাম")):
+            return ("এখন প্রোডাক্টটার ছবি, নাম বা কোডটা পাঠালেই "
+                    "ওইটার দাম আর লিংক জানিয়ে দিচ্ছি।")
+        if any(w in blob for w in ("order", "অর্ডার")):
+            return "এখন অর্ডার নাম্বারটা দিলেই অবস্থাটা চেক করে জানাচ্ছি।"
+        return ("এখন বলুন কোনটা জানতে চান — প্রোডাক্টের দাম, "
+                "নাকি কাজটা কিভাবে শুরু করবেন?")
+    return None
+
+
 def build_reply(text, has_image=False, image_bytes=None, image_mime=None, context=""):
     if not has_image:
+        _sf = _short_followup_reply(text, context)
+        if _sf:
+            return _sf
         _cr = _correction_reply(text, context)
         if _cr:
             return _cr
@@ -1341,9 +1442,17 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
             print(f"Answered by {provider} (screenshot).", flush=True)
             return reply
         return intent_reply(intent)
-    if (text or "").strip().lower().strip("!.। ") in _ACK_ONLY:
+    if (text or "").strip().lower().strip("!.। ") in _ACK_ONLY or \
+            _normalize_messy(text) in ("accha", "accha bujhsi",
+                                       "bujhsi", "ঠিক আছে বুঝছি"):
         return "ঠিক আছে। আর কিছু জানতে চাইলে বলবেন, আমি আছি।"
     if intent in _PURE_PHRASES and _is_pure(text, _PURE_PHRASES[intent]):
+        if intent == "greeting" and "business:" in (context or ""):
+            # Mid-conversation hi/hello: short, varied, NO
+            # re-welcome / reselling pitch (live 18:16 fail).
+            _seen = (context or "").count("business:")
+            return ("বলুন, শুনছি।", "আছি, বলুন।",
+                    "শুনছি, বলুন।")[_seen % 3]
         return intent_reply(intent)
     if intent in _DETERMINISTIC_INTENTS:
         return intent_reply(intent)

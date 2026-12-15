@@ -848,5 +848,40 @@ check("ocr early sku exit fast",_info.get("sku")=="34375" and _el<1.5,(_el,_info
 ai.provider_slots,ai._ask_gemini=_orig_slots,_orig_ask
 
 
+# --- short messy Banglish follow-ups (Sha Ali live 18:16) ---
+_wa="8801700010500"
+send(payload("hoodie kinte chai dam koto",wa=_wa,name="Rahim"))
+_seq={}
+for _t in ("hi","k apny","bujlam na","many ki.","assa bujsi akhone ki hoy"):
+    _r=send(payload(_t,wa=_wa,name="Rahim")); _seq[_t]=_r[0][1] if _r else ""
+check("mid-conv hi short no pitch",_seq["hi"] and len(_seq["hi"])<60
+      and "স্বাগতম" not in _seq["hi"] and "রিসেলিং" not in _seq["hi"]
+      and "download" not in _seq["hi"],_seq)
+check("k apny identity short","TawZoon টিম" in _seq["k apny"]
+      and "কোন প্রোডাক্ট" not in _seq["k apny"] and len(_seq["k apny"])<90,_seq)
+check("bujlam na explains previous","সহজ করে" in _seq["bujlam na"]
+      and "জোর করব না" not in _seq["bujlam na"]
+      and "কোন অংশটা" in _seq["bujlam na"],_seq)
+check("many ki explains meaning",_seq["many ki."].find("মানে")>=0
+      and "বাড়তি কথা" not in _seq["many ki."],_seq)
+check("assa bujsi akhone ki hoy next step","এখন" in _seq["assa bujsi akhone ki hoy"]
+      and ("ছবি" in _seq["assa bujsi akhone ki hoy"]
+           or "সাইজ" in _seq["assa bujsi akhone ki hoy"])
+      and "আমি আছি" not in _seq["assa bujsi akhone ki hoy"],_seq)
+check("messy sequence all short varied",len(set(_seq.values()))==5
+      and all(len(v)<180 for v in _seq.values()),_seq)
+# variants, context-aware
+_ctx="customer: hoodie dam koto\nbusiness: হুডির দাম ডিজাইন অনুযায়ী আলাদা হয়। কোন হুডিটা নিতে চান?"
+check("variant ke apni", "TawZoon টিম" in bot.build_reply("ke apni",context=_ctx),"")
+check("variant bujhi nai product explain",
+      "কোন প্রোডাক্টটা" in bot.build_reply("bujhi nai",context=_ctx),"")
+check("variant mane ki", bot.build_reply("mane ki",context=_ctx).startswith("মানে"),"")
+check("variant ekhon ki hobe",
+      "এখন" in bot.build_reply("accha bujhsi ekhon ki hobe",context=_ctx),"")
+check("normalize messy tokens",
+      bot._normalize_messy("k apny")=="ke apni"
+      and bot._normalize_messy("many ki.")=="mane ki"
+      and bot._normalize_messy("assa bujsi akhone ki hoy")=="accha bujhsi ekhon ki hoy","")
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)
