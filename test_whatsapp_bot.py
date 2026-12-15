@@ -5,12 +5,14 @@ os.environ["WHATSAPP_TOKEN"] = "test-token"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bot
 import product_search
+import ai
 
 SENT, READ = [], []
 bot.send_message = lambda to, text: SENT.append((to, text)) or True
 bot.mark_read_typing = lambda mid: READ.append(mid)
 bot.get_ai_reply = lambda *a, **k: (None, None)  # force FAQ fallback
 bot.fetch_image_bytes = lambda mid: (b"fakejpg", "image/jpeg")
+bot.extract_screenshot_product_info = lambda **k: {}
 
 client = bot.app.test_client()
 n = [0]
@@ -198,10 +200,10 @@ bot.visual_search_live = lambda b, m=None: ("found", product_search.normalise_pr
 r = send(payload(mtype="image", extra={"image": {"id": "m2", "caption": "eta"}}, wa="8801700000304", name="Rahim"))
 check("image visual exact match", r and "North Face Hoodie" in r[0][1] and "?product=SKU-32633" in r[0][1] and "download" not in r[0][1], r)
 bot.visual_search_live = lambda b, m=None: ("not_found", None, [])
-bot.extract_product_query_from_image = lambda **k: "Pure Cotton full Sleeve Check Shirt"
+bot.extract_screenshot_product_info = lambda **k: {"kind":"product","sku":"","name":"Pure Cotton Check Shirt","ambiguous":False,"candidates":[]}
 r = send(payload(mtype="image", extra={"image": {"id": "m3", "caption": ""}}, wa="8801700000311", name="Rahim"))
-check("image vision name never claims similar", r and "exact প্রোডাক্টটা" in r[0][1] and "পাই নাই" in r[0][1] and "?product=" not in r[0][1], r)
-bot.extract_product_query_from_image = lambda **k: "unknown thing"
+check("screenshot similar name never claims", r and "exact প্রোডাক্টটা" in r[0][1] and "পাই নাই" in r[0][1] and "?product=" not in r[0][1], r)
+bot.extract_screenshot_product_info = lambda **k: {"kind":"product","sku":"","name":"","ambiguous":False,"candidates":[]}
 r = send(payload(mtype="image", extra={"image": {"id": "m4", "caption": ""}}, wa="8801700000305", name="Rahim"))
 check("image no-match fallback", r and "tawzoon.ai.studio/" in r[0][1] and "?product=" not in r[0][1], r)
 
@@ -227,7 +229,7 @@ for i, q in enumerate(["referral", "referral income", "রেফারেল", "
 # --- picture then separate follow-up text uses last picture ---
 bot.fetch_image_bytes = lambda mid: (b"denimshirt-" + str(mid).encode(), "image/jpeg")
 bot.visual_search_live = lambda b, m=None: ("not_found", None, [])
-bot.extract_product_query_from_image = lambda **k: "unknown thing"
+bot.extract_screenshot_product_info = lambda **k: {"kind":"product","sku":"","name":"","ambiguous":False,"candidates":[]}
 r = send(payload(mtype="image", extra={"image": {"id": "denim1", "caption": ""}},
                  wa="8801700000500", name="Rahim"))
 check("picture alone fallback first", r and "?product=" not in r[0][1], r)
@@ -296,13 +298,45 @@ check("live product reply no previous price", r1 and "800" in r1[0][1]
       and "আগের দাম" not in r1[0][1] and "941" not in r1[0][1], r1)
 # pictured product not in TawZoon: exact-not-found, never another product
 bot.visual_search_live = lambda b, m=None: ("not_found", None, ["hoodie"])
-bot.extract_product_query_from_image = lambda **k: "Premium Stylish North Face Hoodie"
+bot.extract_screenshot_product_info = lambda **k: {"kind":"product","sku":"","name":"","ambiguous":False,"candidates":[]}
 r = send(payload(mtype="image", extra={"image": {"id": "notin1", "caption": "eta ache?"}},
                  wa="8801700000601", name="Rahim"))
 check("not-in-tawzoon picture exact-not-found", r and "পাই নাই" in r[0][1]
       and "?product=" not in r[0][1] and "North Face" not in r[0][1]
       and "tawzoon.ai.studio/" in r[0][1], r)
 
+
+# --- screenshot understanding (ported): visible SKU/name, ambiguous, app ---
+visual_calls=[]
+def _visual_nf(b,m=None):
+    visual_calls.append(1); return ("not_found",None,["hoodie"])
+bot.visual_search_live=_visual_nf
+bot.fetch_image_bytes=lambda mid:(b"shot-"+str(mid).encode(),"image/jpeg")
+def shot(mid,wa,caption=""):
+    bot.RECENT_PRODUCT_REPLIES.clear(); visual_calls.clear()
+    return send(payload(mtype="image",extra={"image":{"id":mid,"caption":caption}},wa=wa,name="Rahim"))
+bot.extract_screenshot_product_info=lambda **k:{"kind":"product","sku":"32633","name":"Premium Stylish North Face Hoodie","ambiguous":False,"candidates":[]}
+r=shot("s1","8801700000701","eta ache?")
+check("screenshot visible SKU exact no number",r and "SKU-32633" in r[0][1] and "800" in r[0][1] and "941" not in r[0][1] and "?product=SKU-32633" in r[0][1] and "01337176925" not in r[0][1] and not visual_calls,r)
+bot.extract_screenshot_product_info=lambda **k:{"kind":"product","sku":"","name":"Premium Stylish North Face Hoodie","ambiguous":False,"candidates":[]}
+r=shot("s2","8801700000702")
+check("screenshot visible name exact",r and "SKU-32633" in r[0][1] and "800" in r[0][1] and not visual_calls,r)
+bot.extract_screenshot_product_info=lambda **k:{"kind":"product","sku":"999999","name":"","ambiguous":False,"candidates":[]}
+r=shot("s3","8801700000703")
+check("screenshot unknown SKU visual fallback no false claim",r and "?product=" not in r[0][1] and visual_calls,r)
+bot.extract_screenshot_product_info=lambda **k:{"kind":"product","sku":"","name":"","ambiguous":True,"candidates":[{"sku":"32633","name":"Premium Stylish North Face Hoodie"},{"sku":"19772","name":"Pure Cotton full Sleeve Check Shirt"}]}
+r=shot("s4","8801700000704","dam koto")
+check("screenshot ambiguous asks which no number",r and "কোন প্রোডাক্টটা" in r[0][1] and "SKU-32633" in r[0][1] and "SKU-19772" in r[0][1] and "?product=" not in r[0][1] and "01337176925" not in r[0][1] and not visual_calls,r)
+bot.extract_screenshot_product_info=lambda **k:{"kind":"app_ui","sku":"","name":"","ambiguous":False,"candidates":[],"visible_text":"Dashboard balance"}
+bot.get_ai_reply=lambda *a,**k:("এটা ড্যাশবোর্ড স্ক্রিন, এখানে ব্যালেন্স দেখা যাচ্ছে।","mock")
+r=shot("s5","8801700000705","eta bujhi na")
+check("app screenshot understood no number",r and "ড্যাশবোর্ড" in r[0][1] and "?product=" not in r[0][1] and "01337176925" not in r[0][1],r)
+bot.get_ai_reply=lambda *a,**k:(None,None)
+info=ai.parse_screenshot_extraction('```json\n{"kind":"product","sku":"01337176925","name":"Hoodie","ambiguous":false,"candidates":[]}\n```')
+check("parser phone not sku",info.get("sku")=="" and info.get("name")=="Hoodie",info)
+info=ai.parse_screenshot_extraction('{"kind":"product","sku":"SKU-32633","name":"X","ambiguous":true,"candidates":[{"sku":"32633","name":"A"},{"sku":"19772","name":"B"}]}')
+check("parser ambiguous clears main",info.get("ambiguous") is True and info.get("sku")=="" and len(info.get("candidates"))==2,info)
+check("parser garbage empty",ai.parse_screenshot_extraction("sorry no")=={},"")
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)
