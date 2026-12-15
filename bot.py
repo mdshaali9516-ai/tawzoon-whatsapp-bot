@@ -209,6 +209,22 @@ def _sender_lock(sender):
 
 def handle_message(message, profile_name="", contact_wa_id=None):
     sender = str(message.get("from") or contact_wa_id or "")
+    # Caption race: register a pending image before the sender
+    # lock; a separate "ata ase" text arriving first waits briefly
+    # for the picture instead of getting a generic reply plus a
+    # second picture reply (Messenger live double-reply, 15 Dec).
+    if message.get("type") == "image":
+        RECENT_IMAGES[sender] = {
+            "bytes": None, "mime": None,
+            "media_id": (message.get("image") or {}).get("id"),
+            "caption": extract_text(message), "at": time.time(),
+            "answered_at": 0, "pending": True}
+    elif is_image_followup(extract_text(message)):
+        for _ in range(16):
+            _r = RECENT_IMAGES.get(sender)
+            if _r and time.time() - _r.get("at", 0) <= RECENT_IMAGE_TTL:
+                break
+            time.sleep(0.5)
     with _sender_lock(sender):
         _handle_message_locked(message, profile_name, contact_wa_id)
 
@@ -227,6 +243,12 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
     image_bytes = image_mime = None
     if is_image:
         media_id = (message.get("image") or {}).get("id")
+        _pend = RECENT_IMAGES.get(sender) or {}
+        if _pend.get("media_id") == media_id \
+                and _pend.get("claimed_by_followup") \
+                and time.time() - _pend.get("answered_at", 0) <= 180:
+            print("Follow-up already answered this picture.", flush=True)
+            return
         image_bytes, image_mime = fetch_image_bytes(media_id)
         # Remember it: the customer often sends the picture first
         # and only then asks "ata ase" in a separate message.
@@ -244,6 +266,7 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
             print("Picture already answered — no double reply.", flush=True)
             return
         if recent and time.time() - recent["at"] <= RECENT_IMAGE_TTL:
+            recent["claimed_by_followup"] = True
             is_image = True
             image_bytes, image_mime = recent["bytes"], recent["mime"]
             if not image_bytes and recent.get("media_id"):
