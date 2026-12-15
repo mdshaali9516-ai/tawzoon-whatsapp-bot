@@ -539,10 +539,10 @@ _os.environ.pop("GROQ_API_KEY",None); _os.environ.pop("GROQ_API_KEY_2",None)
 _calls=[]
 def _fake_gemini(key,model,*a,**k):
     _calls.append(model)
-    return "ami hoodie kinte chai" if model=="gemini-flash-latest" else None
+    return "ami hoodie kinte chai" if model=="gemini-3.8-flash" else None
 _orig_gemini=ai._ask_gemini; ai._ask_gemini=_fake_gemini
 _t=ai.transcribe_audio(b"OggSfakeopus","audio/ogg; codecs=opus")
-check("transcribe falls through failing models",_t=="ami hoodie kinte chai" and _calls[0]=="gemini-flash-lite-latest",(_t,_calls))
+check("transcribe falls through failing models",_t=="ami hoodie kinte chai" and "gemini-3.5-flash-lite" in _calls and "gemini-2.0-flash" not in _calls,(_t,_calls))
 ai._ask_gemini=lambda *a,**k: None
 check("transcribe all fail returns empty",ai.transcribe_audio(b"OggSx","audio/ogg")=="")
 check("mime sniff mp4 beats octet-stream",ai._sniff_audio_mime(b"\x00\x00\x00\x18ftypmp42","application/octet-stream")=="audio/mp4")
@@ -555,10 +555,20 @@ class _R:
 _orig_post=ai.requests.post; ai.requests.post=lambda *a,**k:_R()
 check("groq whisper used when key exists",ai.transcribe_audio(b"OggSx","audio/ogg")=="customer ferot dile ki hobe")
 ai.requests.post=_orig_post; _os.environ.pop("GROQ_API_KEY",None)
-# identical voice-fail SMS at most once per sender per 5 min
+
+# parallel race: slow failing model must not delay fast success
+import time as _time
+def _slow_gemini(key,model,*a,**k):
+    if model=="gemini-3.5-flash-lite": _time.sleep(3); return None
+    return "fast transcript" if model=="gemini-3.8-flash" else None
+ai._ask_gemini=_slow_gemini
+_t0=_time.time(); _t=ai.transcribe_audio(b"OggSxx","audio/ogg")
+check("transcribe parallel race fast",_t=="fast transcript" and _time.time()-_t0<2,(_t,_time.time()-_t0))
+ai._ask_gemini=_orig_gemini
+# voice fail: 1st resend, 2nd varied+handoff, 3rd human has it
 bot.transcribe_audio=lambda b,m:""
 _r=[send(payload(mtype="audio",extra={"audio":{"id":f"vf{i}"}},wa="8801700007777",name="Rahim")) for i in range(3)]
-check("voice fail SMS once in 5min",sum(len(x) for x in _r)==1,_r)
+check("voice fail 1st+2nd varied, 3rd silent",sum(len(x) for x in _r)==2 and _r[0][0][1]!=_r[1][0][1] and "টিম থেকে একজন" in _r[1][0][1],_r)
 # hoodie category price: ask which, no generic picture template
 bot.search_live_product_result=lambda t:("not_found",None)
 r=send(payload("ami ekta hoodie kinte chai dam koto hobe",wa="8801700007778",name="Rahim"))

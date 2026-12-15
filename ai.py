@@ -10,7 +10,7 @@
 #    Gemini (Google AI Studio, free):
 #      GEMINI_API_KEY, GEMINI_API_KEY_2, GEMINI_API_KEY_3,
 #      GEMINI_API_KEY_4   (or GEMINI_API_KEYS=key1,key2,...)
-#      GEMINI_MODEL (default gemini-2.0-flash)
+#      GEMINI_MODEL (default gemini-3.8-flash)
 #    Groq (free, OpenAI-compatible):
 #      GROQ_API_KEY, GROQ_API_KEY_2
 #      GROQ_MODEL, GROQ_BASE_URL
@@ -185,7 +185,10 @@ def provider_slots():
                  "GEMINI_API_KEY_7"):
         if _env(name):
             gemini_keys.append(_env(name))
-    gemini_model = _env("GEMINI_MODEL", "gemini-2.0-flash")
+    gemini_model = _env("GEMINI_MODEL", "gemini-3.8-flash")
+    if gemini_model in ("gemini-2.0-flash", "gemini-2.5-flash",
+                        "gemini-2.5-flash-lite"):  # 404 dead live
+        gemini_model = "gemini-3.8-flash"
     for i, key in enumerate(dict.fromkeys(gemini_keys), 1):
         slots.append((f"Gemini#{i}", "gemini", key, "", gemini_model))
 
@@ -258,7 +261,8 @@ def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image
             headers={"x-goog-api-key": api_key,
                      "Content-Type": "application/json"},
             json={
-                "system_instruction": {"parts": [{"text": system_prompt or SYSTEM_PROMPT}]},
+                **({} if system_prompt == "" else
+                   {"system_instruction": {"parts": [{"text": system_prompt or SYSTEM_PROMPT}]}}),
                 "contents": [{"role": "user", "parts": parts}],
                 "generationConfig": {"temperature": temperature,
                     "maxOutputTokens": max_tokens,
@@ -272,7 +276,8 @@ def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image
         print(f"Gemini failed: {error}")
         return None
     if response.status_code != 200:
-        print(f"Gemini refused ({response.status_code}): {response.text[:200]}")
+        print(f"Gemini {model} refused ({response.status_code}): "
+              f"{getattr(response, 'text', '')[:200]}", flush=True)
         return None
     try:
         cand = response.json()["candidates"][0]
@@ -283,8 +288,8 @@ def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image
                   f"finish={cand.get('finishReason')}", flush=True)
         return out or None
     except (KeyError, IndexError, TypeError):
-        print(f"Gemini {model} unparseable: {response.text[:200]}",
-              flush=True)
+        print(f"Gemini {model} unparseable: "
+              f"{getattr(response, 'text', '')[:200]}", flush=True)
         return None
 
 
@@ -526,7 +531,7 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
     if info.get("sku") or info.get("name"):
         return info
     # Retry: text-band crops + alternate model, remaining keys first.
-    alt_models = ["gemini-2.0-flash", "gemini-flash-latest"]
+    alt_models = ["gemini-3.8-flash", "gemini-flash-latest"]
     saved = gemini[:]
     gemini[:] = gemini[2:] + gemini[:2]
     for idx, (vb, vm) in enumerate(variants[1:]):
@@ -596,81 +601,111 @@ def _sniff_audio_mime(audio_bytes, audio_mime):
     if mime.startswith("audio/"): return mime
     return "audio/ogg"
 
-def _groq_whisper(audio_bytes, mime):
-    """Dedicated speech-to-text when a Groq key exists."""
+def _whisper_attempt(label, url, key, model, audio_bytes, mime, timeout=8):
+    """One OpenAI-compatible speech-to-text attempt (Groq/OpenAI)."""
+    import time as _t
     ext = {"audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a",
            "audio/wav": "wav", "audio/flac": "flac",
            "audio/amr": "amr"}.get(mime, "ogg")
-    model = _env("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo")
-    for name in ("GROQ_API_KEY", "GROQ_API_KEY_2"):
-        key = _env(name)
-        if not key: continue
-        try:
-            r = requests.post(
-                _env("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
-                .rstrip("/") + "/audio/transcriptions",
-                headers={"Authorization": f"Bearer {key}"},
-                files={"file": (f"voice.{ext}", audio_bytes, mime)},
-                data={"model": model, "response_format": "json",
-                      "prompt": "Bangla, Banglish or English voice note."},
-                timeout=25)
-        except requests.RequestException as e:
-            print(f"Groq whisper failed: {e}", flush=True); continue
-        if r.status_code != 200:
-            print(f"Groq whisper refused ({r.status_code}): "
-                  f"{r.text[:200]}", flush=True); continue
-        try:
-            text = _clean_transcript(r.json().get("text"))
-        except ValueError:
-            text = ""
-        if text:
-            print(f"Voice transcribed by Groq whisper: {text[:120]}",
-                  flush=True)
-            return text
-    return ""
+    t0 = _t.time()
+    try:
+        r = requests.post(url.rstrip("/") + "/audio/transcriptions",
+            headers={"Authorization": f"Bearer {key}"},
+            files={"file": (f"voice.{ext}", audio_bytes, mime)},
+            data={"model": model, "response_format": "json",
+                  "prompt": "Bangla, Banglish or English voice note."},
+            timeout=timeout)
+    except requests.RequestException as e:
+        print(f"Voice {label}/{model} error {type(e).__name__} "
+              f"in {_t.time()-t0:.1f}s", flush=True); return ""
+    if r.status_code != 200:
+        print(f"Voice {label}/{model} refused ({r.status_code}) "
+              f"in {_t.time()-t0:.1f}s: {r.text[:160]}", flush=True)
+        return ""
+    try: text = _clean_transcript(r.json().get("text"))
+    except ValueError: text = ""
+    print(f"Voice {label}/{model} {'ok' if text else 'empty'} "
+          f"in {_t.time()-t0:.1f}s", flush=True)
+    return text
 
-# Models that actually hear audio on the free keys, best first.
-# REGRESSION (15 Dec live): default changed to gemini-2.0-flash
-# and the fallback list was [model, "gemini-2.0-flash"] — the
-# SAME failing model twice, so every voice failed identically.
-# flash-lite-latest is what worked before; keep it first and
-# never let an env GEMINI_MODEL override remove the fallbacks.
-_TRANSCRIBE_MODELS = ("gemini-flash-lite-latest", "gemini-flash-latest",
-                      "gemini-2.5-flash-lite", "gemini-2.5-flash",
-                      "gemini-2.0-flash")
+# Live Railway logs 15 Dec: gemini-2.5-flash(-lite) and
+# gemini-2.0-flash return 404 "no longer available"; API
+# suggests gemini-3.5-flash-lite / gemini-3.8-flash. Those
+# first, then the -latest aliases. 400 INVALID_ARGUMENT on
+# some attempts: likely thinkingConfig / system_instruction
+# / mime — transcription sends neither thinking nor system,
+# and mime is sniffed clean (no "; codecs=opus" suffix).
+_TRANSCRIBE_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash",
+                      "gemini-flash-lite-latest", "gemini-flash-latest")
 
 def transcribe_audio(audio_bytes=None, audio_mime=None):
-    """Voice note -> transcript. Groq Whisper first (if key),
-    then Gemini across models x keys. '' only if all fail."""
+    """Voice -> transcript, FAST: every provider/model/key races
+    in parallel, first success wins, 8s per attempt, ~12s total
+    deadline (was up to 15 sequential x 20-25s = minutes late)."""
     if not audio_bytes:
         return ""
+    import time as _t
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     mime = _sniff_audio_mime(audio_bytes, audio_mime)
-    text = _groq_whisper(audio_bytes, mime)
-    if text:
-        return text
+    attempts = []  # (label, callable)
+    for name in ("GROQ_API_KEY", "GROQ_API_KEY_2"):
+        if _env(name):
+            attempts.append((f"GroqWhisper/{name}", lambda k=_env(name):
+                _whisper_attempt("GroqWhisper",
+                    _env("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+                    k, _env("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"),
+                    audio_bytes, mime)))
+    if _env("OPENAI_API_KEY"):
+        attempts.append(("OpenAIWhisper", lambda:
+            _whisper_attempt("OpenAIWhisper",
+                _env("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+                _env("OPENAI_API_KEY"),
+                _env("OPENAI_WHISPER_MODEL", "whisper-1"),
+                audio_bytes, mime)))
     keys = [(n, k) for n, kind, k, _u, _m in provider_slots()
             if kind == "gemini"]
+    _tm = _env("GEMINI_TRANSCRIBE_MODEL")
+    if _tm in ("gemini-2.0-flash", "gemini-2.5-flash",
+               "gemini-2.5-flash-lite"):
+        _tm = ""
     models = list(dict.fromkeys(
-        ([_env("GEMINI_TRANSCRIBE_MODEL")] if _env("GEMINI_TRANSCRIBE_MODEL")
-         else []) + list(_TRANSCRIBE_MODELS)
-        + ([_env("GEMINI_MODEL")] if _env("GEMINI_MODEL") else [])))
-    attempts = 0
-    for mdl in models:
-        for name, key in keys[:3]:
-            attempts += 1
-            if attempts > 15: return ""
-            reply = _ask_gemini(key, mdl, TRANSCRIBE_PROMPT,
+        ([_tm] if _tm else []) + list(_TRANSCRIBE_MODELS)))
+    # Diverse first wave: each model on a rotating key, so one
+    # dead model / quota'd key cannot block the rest.
+    for i, mdl in enumerate(models):
+        if not keys: break
+        name, key = keys[i % len(keys)]
+        attempts.append((f"{name}/{mdl}", lambda k=key, m=mdl, n=name:
+            _clean_transcript(_ask_gemini(k, m, TRANSCRIBE_PROMPT,
                 audio_bytes=audio_bytes, audio_mime=mime,
-                system_prompt=TRANSCRIBE_PROMPT, temperature=0,
-                timeout=20, max_tokens=2000, no_thinking=True)
-            text = _clean_transcript(reply)
+                system_prompt="", temperature=0, timeout=8,
+                max_tokens=1000, no_thinking=False))))
+    if not attempts:
+        print("Voice: no transcription provider key configured", flush=True)
+        return ""
+    deadline = float(_env("VOICE_TRANSCRIBE_DEADLINE", "12") or 12)
+    t0 = _t.time()
+    print(f"Voice race: {len(attempts)} attempts parallel, mime={mime}, "
+          f"deadline={deadline:.0f}s", flush=True)
+    ex = ThreadPoolExecutor(max_workers=min(8, len(attempts)))
+    futs = {ex.submit(fn): label for label, fn in attempts}
+    try:
+        for fut in as_completed(futs, timeout=deadline):
+            try: text = fut.result()
+            except Exception as e:
+                print(f"Voice {futs[fut]} crashed: {e}", flush=True)
+                continue
             if text:
-                print(f"Voice transcribed by {name}/{mdl}: "
-                      f"{text[:120]}", flush=True)
+                print(f"Voice transcribed by {futs[fut]} in "
+                      f"{_t.time()-t0:.1f}s: {text[:120]}", flush=True)
+                ex.shutdown(wait=False, cancel_futures=True)
                 return text
-    print("Voice transcription failed on every provider", flush=True)
+    except Exception:
+        print(f"Voice race deadline {deadline:.0f}s hit", flush=True)
+    ex.shutdown(wait=False, cancel_futures=True)
+    print(f"Voice transcription failed on every provider "
+          f"in {_t.time()-t0:.1f}s", flush=True)
     return ""
-
 
 def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, image_mime=None, context=""):
     """Ask first 3 AI slots in parallel; prefer the earliest
@@ -691,20 +726,30 @@ def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, im
         r = _ask_gemini(key, model, msg, image_url, image_bytes, image_mime) if kind == "gemini" else _ask_openai_compatible(key, base_url, model, name, msg, image_url)
         return idx, name, r
     found = {}
-    with ThreadPoolExecutor(max_workers=3) as ex:
+    import time as _t
+    ex = ThreadPoolExecutor(max_workers=3)
+    if True:
         futs = [ex.submit(ask, x) for x in enumerate(slots)]
-        try:
-            for fut in as_completed(futs, timeout=20):
-                try:
-                    idx, name, reply = fut.result()
-                except Exception:
-                    continue
-                if reply and validate_reply(reply, str(message), context):
-                    if idx == 0:
-                        return reply, name
-                    found[idx] = (reply, name)
-        except Exception:
-            pass
+        pending = set(futs); grace_end = None
+        while pending:
+            wait = 12
+            if grace_end is not None:
+                wait = max(0.0, grace_end - _t.time())
+                if wait == 0: break
+            try:
+                done = next(as_completed(list(pending), timeout=wait))
+            except Exception:
+                break
+            pending.discard(done)
+            try: idx, name, reply = done.result()
+            except Exception: continue
+            if reply and validate_reply(reply, str(message), context):
+                if idx == 0:
+                    return reply, name
+                found[idx] = (reply, name)
+                if grace_end is None:
+                    grace_end = _t.time() + 1.2  # brief wait for slot0
+    ex.shutdown(wait=False, cancel_futures=True)
     for idx in sorted(found):
         return found[idx]
     return None, None

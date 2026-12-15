@@ -307,8 +307,10 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         print(f"Voice transcript: {text[:120]!r}",flush=True)
         if not text:
             mark_read_typing(message.get("id"))
-            send_message(sender,add_respect("ভয়েসটা ঠিকমতো শুনতে পাই নাই, আরেকবার পাঠাবেন?",profile_name)) if _voice_fail_should_send(sender) else None
+            _vf=_voice_fail_reply(sender)
+            if _vf: send_message(sender,add_respect(_vf,profile_name))
             return
+        _voice_fail_reset(sender)
     image_bytes = image_mime = None
     if is_image:
         media_id = (message.get("image") or {}).get("id")
@@ -519,17 +521,28 @@ def _ambiguous_screenshot_reply(candidates):
 
 
 
-VOICE_FAIL_SENT = {}  # sender -> expiry; identical failure SMS
-VOICE_FAIL_TTL = 300  # at most once per sender per 5 minutes
+VOICE_FAILS = {}  # sender -> (count, expiry)
+VOICE_FAIL_TTL = 300
 
-def _voice_fail_should_send(sender):
+def _voice_fail_reply(sender):
+    """1st fail: ask resend. 2nd different voice still failing:
+    varied short reply + human handoff pause (never silence it
+    like the old 5-min suppression did live). 3rd+: human has it."""
     now = time.time()
-    if VOICE_FAIL_SENT.get(sender, 0) > now:
-        print("Voice fail SMS already sent <5min — suppressed.",
-              flush=True)
-        return False
-    VOICE_FAIL_SENT[sender] = now + VOICE_FAIL_TTL
-    return True
+    count, expiry = VOICE_FAILS.get(sender, (0, 0))
+    if expiry <= now: count = 0
+    count += 1
+    VOICE_FAILS[sender] = (count, now + VOICE_FAIL_TTL)
+    if count == 1:
+        return "ভয়েসটা ঠিকমতো শুনতে পাই নাই, আরেকবার পাঠাবেন?"
+    if count == 2:
+        HUMAN_PAUSED[sender] = now + 60
+        return "দুঃখিত, এই ভয়েসটাও স্পষ্ট শুনতে পাচ্ছি না। একটু অপেক্ষা করুন, আমাদের টিম থেকে একজন সরাসরি শুনে জানাচ্ছে।"
+    print("Voice fail 3rd+ — human handoff already sent.", flush=True)
+    return None
+
+def _voice_fail_reset(sender):
+    VOICE_FAILS.pop(sender, None)
 
 _CATEGORY_WORDS = {
     "hoodie": "হুডি", "হুডি": "হুডি", "jacket": "জ্যাকেট",
