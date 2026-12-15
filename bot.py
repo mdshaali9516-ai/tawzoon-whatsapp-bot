@@ -12,6 +12,7 @@ import hmac
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -40,7 +41,69 @@ PHONE_NUMBER_ID = os.getenv("PHONE_NUMBER_ID", "939894912539389")
 PORT = int(os.getenv("PORT", "5000"))
 GRAPH = "https://graph.facebook.com/v21.0"
 
-SEEN_MESSAGE_IDS = deque(maxlen=500)
+SEEN_MESSAGE_IDS = deque(maxlen=5000)
+_SEEN_SET = set()
+_SEEN_LOCK = threading.Lock()
+# Persistent-ish dedupe: message ids appended to a file so a
+# process restart (same filesystem) still recognises webhook
+# replays. A fresh deploy container may lose the file, so the
+# stale-timestamp guard below is the cross-deploy protection.
+SEEN_IDS_FILE = os.getenv(
+    "SEEN_MESSAGE_IDS_FILE",
+    os.path.join(tempfile.gettempdir(),
+                 "tawzoon-whatsapp-seen-ids.txt"))
+# Webhook replays after a deploy can re-deliver hours-old
+# customer messages (live 15 Dec: 17:30 "আচ্ছা" answered
+# 21:12, out of sequence). Anything older than this is
+# ignored entirely: no reply, no context, no pause change.
+STALE_MESSAGE_SECONDS_DEFAULT = 600
+
+
+def stale_message_seconds():
+    raw = (os.getenv("STALE_MESSAGE_SECONDS") or "").strip()
+    if not raw:
+        return STALE_MESSAGE_SECONDS_DEFAULT
+    try:
+        seconds = int(float(raw))
+    except (TypeError, ValueError):
+        return STALE_MESSAGE_SECONDS_DEFAULT
+    if seconds <= 0:
+        return STALE_MESSAGE_SECONDS_DEFAULT
+    return min(seconds, 24 * 60 * 60)
+
+
+def _load_seen_ids():
+    try:
+        with open(SEEN_IDS_FILE, encoding="utf-8") as fh:
+            ids = [line.strip() for line in fh if line.strip()]
+    except OSError:
+        return
+    for mid in ids[-5000:]:
+        SEEN_MESSAGE_IDS.append(mid)
+        _SEEN_SET.add(mid)
+
+
+_load_seen_ids()
+
+
+def _message_timestamp(message):
+    try:
+        ts = int(float((message or {}).get("timestamp")))
+    except (TypeError, ValueError):
+        return None
+    return ts if ts > 0 else None
+
+
+def _is_stale_message(message, now=None):
+    """True only when a parseable timestamp is too old.
+
+    Missing/unparseable timestamps are allowed through (some
+    payloads omit them); a future timestamp (clock skew) is
+    never stale."""
+    ts = _message_timestamp(message)
+    if ts is None:
+        return False
+    return (now or time.time()) - ts > stale_message_seconds()
 HUMAN_PAUSED = {}  # wa_id -> expiry (team manual reply)
 # Pause rule (Sha Ali 15 Dec): the handoff WORDING still says
 # wait, someone will talk within 30 minutes — but automatic
@@ -115,11 +178,119 @@ app = Flask(__name__)
 def already_seen(mid):
     if not mid:
         return False
-    if mid in SEEN_MESSAGE_IDS:
-        return True
-    SEEN_MESSAGE_IDS.append(mid)
+    mid = str(mid)
+    with _SEEN_LOCK:
+        if mid in _SEEN_SET:
+            return True
+        if len(SEEN_MESSAGE_IDS) == SEEN_MESSAGE_IDS.maxlen:
+            _SEEN_SET.discard(SEEN_MESSAGE_IDS[0])
+        SEEN_MESSAGE_IDS.append(mid)
+        _SEEN_SET.add(mid)
+        try:
+            with open(SEEN_IDS_FILE, "a", encoding="utf-8") as fh:
+                fh.write(mid + "\n")
+        except OSError:
+            pass  # dedupe file is best-effort, never crash
     return False
 
+
+
+# --- WhatsApp username / BSUID identity ---
+# Username customers may arrive with NO phone number:
+# contacts[].wa_id and messages[].from are omitted, and the
+# sender is identified by a business-scoped user ID (BSUID,
+# e.g. "BD.13491208655302741918") in contacts[].user_id /
+# messages[].from_user_id, plus profile.username. Replies to
+# a BSUID go in the "recipient" field, never "to", and never
+# to the @username itself. Canonical sender key prefers the
+# phone when known; aliases keep context/title/pause on the
+# same chat when the same person later appears with/without
+# a number.
+_IDENTITY_ALIASES = {}  # any id/username -> canonical sender
+_RECIPIENTS = {}  # canonical sender -> phone or BSUID to send to
+_BSUID_RE = re.compile(r"^[A-Za-z]{2}(?:\.ENT)?\.[A-Za-z0-9]{1,128}$")
+
+
+def _is_bsuid(value):
+    return bool(_BSUID_RE.match(str(value or "").strip()))
+
+
+def _is_phone(value):
+    return bool(re.fullmatch(r"\+?\d{7,15}", str(value or "").strip()))
+
+
+def _migrate_sender_state(old, new):
+    if not old or not new or old == new:
+        return
+    for name in ("HUMAN_PAUSED", "HUMAN_HANDOFF_PAUSED",
+                 "ANNOYANCE_EVENTS", "RECENT_IMAGES",
+                 "RECENT_CONTEXT", "TOPIC_MEMORY",
+                 "RECENT_AVAILABILITY", "RECENT_PRODUCT_REPLIES",
+                 "_ADDRESS_TURN", "_TITLE_LOCK", "VOICE_FAILS"):
+        store = globals().get(name)
+        if isinstance(store, dict) and old in store:
+            store.setdefault(new, store.pop(old))
+    if old in LINKS_SENT:
+        LINKS_SENT.discard(old)
+        LINKS_SENT.add(new)
+    for key in [k for k in RECENT_TRIGGERS if k[0] == old]:
+        RECENT_TRIGGERS.setdefault((new,) + key[1:],
+                                   RECENT_TRIGGERS.pop(key))
+    for alias, canonical in list(_IDENTITY_ALIASES.items()):
+        if canonical == old:
+            _IDENTITY_ALIASES[alias] = new
+    if old in _RECIPIENTS:
+        _RECIPIENTS.setdefault(new, _RECIPIENTS.pop(old))
+
+
+def _canonical_sender(phone="", bsuid="", username=""):
+    phone = str(phone or "").strip()
+    bsuid = str(bsuid or "").strip()
+    username = str(username or "").strip().lstrip("@").lower()
+    if phone and not _is_phone(phone):
+        # A name/username sitting in a number field is not a
+        # recipient; treat it as the username instead.
+        username = username or phone.lstrip("@").lower()
+        phone = ""
+    if bsuid and not _is_bsuid(bsuid):
+        bsuid = ""
+    known = [v for v in (phone, bsuid, username) if v]
+    previous = next((_IDENTITY_ALIASES[v] for v in known
+                     if v in _IDENTITY_ALIASES), "")
+    canonical = phone or bsuid or previous or \
+        (f"username:{username}" if username else "")
+    if not canonical:
+        return ""
+    if previous and previous != canonical:
+        _migrate_sender_state(previous, canonical)
+    for value in known:
+        _IDENTITY_ALIASES[value] = canonical
+    recipient = phone or bsuid
+    if recipient:
+        # Phone wins when known; otherwise reply to the BSUID.
+        if _is_phone(recipient) or canonical not in _RECIPIENTS:
+            _RECIPIENTS[canonical] = recipient
+    return canonical
+
+
+def _resolve_sender(message, contact=None):
+    message = message or {}
+    raw_contact = contact
+    contact = contact if isinstance(contact, dict) else {}
+    profile = contact.get("profile") or {}
+    phone = message.get("from") or contact.get("wa_id") or ""
+    if not phone and isinstance(raw_contact, str):
+        phone = raw_contact
+    bsuid = (message.get("from_user_id") or contact.get("user_id")
+             or contact.get("parent_user_id") or "")
+    username = (message.get("username") or profile.get("username")
+                or contact.get("username") or "")
+    return _canonical_sender(phone, bsuid, username)
+
+
+def _sender_recipient(sender):
+    return _RECIPIENTS.get(sender) or \
+        (sender if _is_phone(sender) or _is_bsuid(sender) else "")
 
 @app.route("/", methods=["GET"])
 def home():
@@ -173,10 +344,21 @@ def handle_change(change):
         for echo in echoes:
             if already_seen(echo.get("id")):
                 continue
-            rid = echo.get("to") or echo.get("recipient_id")
-            if rid:
+            if _is_stale_message(echo):
+                # Replayed old manual echo: its pause window
+                # is long over; never pause the chat now.
+                print("Stale manual echo ignored.", flush=True)
+                continue
+            rid = _canonical_sender(
+                echo.get("to") or echo.get("recipient_id") or "",
+                echo.get("recipient_user_id")
+                or echo.get("to_user_id") or echo.get("user_id") or "",
+                echo.get("username")
+                or echo.get("recipient_username") or "")
+            if rid and _sender_recipient(rid):
+                _echo_ts = _message_timestamp(echo) or time.time()
                 HUMAN_PAUSED[str(rid)] = \
-                    time.time() + manual_pause_seconds()
+                    _echo_ts + manual_pause_seconds()
                 _remember(str(rid),"business",extract_text(echo) or "[product photo]")
                 if echo.get("type")=="image":
                     RECENT_IMAGES[str(rid)]={"bytes":None,"mime":None,
@@ -189,11 +371,27 @@ def handle_change(change):
         return
     if field != "messages":
         return  # statuses, history sync, app state: ignore
-    names = {}
-    for contact in value.get("contacts") or []:
-        names[str(contact.get("wa_id"))] = (contact.get("profile") or {}).get("name", "")
+    contacts = value.get("contacts") or []
     for message in value.get("messages") or []:
-        handle_message(message, names.get(str(message.get("from")), ""), (value.get("contacts") or [{}])[0].get("wa_id"))
+        contact = _match_contact(message, contacts)
+        handle_message(message,
+                       (contact.get("profile") or {}).get("name", ""),
+                       contact)
+
+
+def _match_contact(message, contacts):
+    ids = {str(message.get(k)) for k in
+           ("from", "from_user_id", "username") if message.get(k)}
+    for contact in contacts:
+        profile = contact.get("profile") or {}
+        theirs = {str(contact.get(k)) for k in
+                  ("wa_id", "user_id", "parent_user_id", "username")
+                  if contact.get(k)}
+        if profile.get("username"):
+            theirs.add(str(profile["username"]))
+        if ids & theirs:
+            return contact
+    return contacts[0] if len(contacts) == 1 else {}
 
 
 def extract_text(message):
@@ -503,7 +701,19 @@ def _manual_paused(sender, now=None):
 
 
 def handle_message(message, profile_name="", contact_wa_id=None):
-    sender = str(message.get("from") or contact_wa_id or "")
+    sender = _resolve_sender(message, contact_wa_id)
+    if sender and not _sender_recipient(sender):
+        # Username only, no phone/BSUID: Meta has no way to
+        # send to an @username, so no reply is possible.
+        already_seen(message.get("id"))
+        print("Username-only sender, no recipient id — "
+              "cannot reply.", flush=True)
+        return
+    if _is_stale_message(message):
+        already_seen(message.get("id"))
+        print("Stale message ignored — no out-of-sequence "
+              "reply.", flush=True)
+        return
     # Handoff pause gates EVERYTHING in this chat (text, voice,
     # product picture, follow-up) before any registration/wait,
     # so nothing automatic is sent or claimed while paused.
@@ -570,8 +780,9 @@ def handle_message(message, profile_name="", contact_wa_id=None):
 
 def _handle_message_locked(message, profile_name="", contact_wa_id=None):
     print(f"Handle message type={message.get('type')}", flush=True)
-    sender = str(message.get("from") or contact_wa_id or "")
-    if not sender or already_seen(message.get("id")):
+    sender = _resolve_sender(message, contact_wa_id)
+    if not sender or not _sender_recipient(sender) \
+            or already_seen(message.get("id")):
         print("Duplicate/no sender — skip.", flush=True)
         return
     if _human_handoff_paused(sender):
@@ -1423,9 +1634,21 @@ def mark_read_typing(message_id):
 
 
 def send_message(recipient, text):
-    return _post({"messaging_product": "whatsapp", "recipient_type": "individual",
-                  "to": recipient, "type": "text",
-                  "text": {"preview_url": True, "body": text[:4096]}})
+    recipient = _sender_recipient(str(recipient or "")) \
+        or str(recipient or "")
+    payload = {"messaging_product": "whatsapp",
+               "recipient_type": "individual",
+               "type": "text",
+               "text": {"preview_url": True, "body": text[:4096]}}
+    if _is_bsuid(recipient):
+        payload["recipient"] = recipient
+    elif _is_phone(recipient):
+        payload["to"] = recipient
+    else:
+        print("No valid recipient id — message not sent.",
+              flush=True)
+        return False
+    return _post(payload)
 
 
 if __name__ == "__main__":

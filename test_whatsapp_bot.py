@@ -6,6 +6,8 @@ os.environ["WHATSAPP_TOKEN"] = "test-token"
 # from the 600s defaults whatever the shell/Railway env says.
 os.environ.pop("HANDOFF_PAUSE_SECONDS", None)
 os.environ.pop("MANUAL_PAUSE_SECONDS", None)
+import tempfile as _tf
+os.environ["SEEN_MESSAGE_IDS_FILE"]=_tf.mkstemp(prefix="wa-seen-test-")[1]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bot
 bot.FOLLOWUP_WAIT_SECONDS=1
@@ -13,6 +15,7 @@ import product_search
 import ai
 
 SENT, READ = [], []
+_real_send_message = bot.send_message
 bot.send_message = lambda to, text: SENT.append((to, text)) or True
 bot.mark_read_typing = lambda mid: READ.append(mid)
 def _mock_ai_understand(text, context="", **k):
@@ -73,7 +76,7 @@ client = bot.app.test_client()
 n = [0]
 def payload(text=None, wa="8801700000001", name="Alisa Rahman", mtype="text", extra=None, field="messages"):
     n[0] += 1
-    msg = {"from": wa, "id": f"wamid.{n[0]}", "timestamp": "1", "type": mtype}
+    msg = {"from": wa, "id": f"wamid.{n[0]}", "timestamp": str(int(time.time())), "type": mtype}
     if mtype == "text": msg["text"] = {"body": text}
     if extra: msg.update(extra)
     return {"object": "whatsapp_business_account", "entry": [{"id": "1598813264615018",
@@ -1764,6 +1767,87 @@ check("pause env removed restores 600 each",
       bot.handoff_pause_seconds()==600
       and bot.manual_pause_seconds()==600,"")
 
+
+# --- stale webhook replay / persistent dedupe ---
+_wa="8801700010801"
+_p=payload("আচ্ছা",wa=_wa,name="Rahim")
+_p["entry"][0]["changes"][0]["value"]["messages"][0]["timestamp"]=str(int(time.time())-4*3600)
+check("stale customer message no out-of-sequence reply",
+      send(_p)==[] and _wa not in bot.RECENT_CONTEXT)
+check("stale guard 10 min default", bot.stale_message_seconds()==600,"")
+check("stale missing timestamp allowed",
+      not bot._is_stale_message({"id":"x"}) and not bot._is_stale_message({"timestamp":"bad"}),"")
+check("stale future timestamp allowed",
+      not bot._is_stale_message({"timestamp":str(int(time.time())+3600)}),"")
+_wa="8801700010802"
+_e=_echo(_wa,"wamid.echo-stale")
+_e["entry"][0]["changes"][0]["value"]["message_echoes"][0]["timestamp"]=str(int(time.time())-4*3600)
+client.post("/webhook",json=_e)
+check("stale manual echo does not pause now", _wa not in bot.HUMAN_PAUSED,"")
+check("fresh message after stale still replies",
+      len(send(payload("hello",wa=_wa,name="Rahim")))==1)
+# persistent dedupe survives in-memory clear (restart, same fs)
+check("dedupe first time new", bot.already_seen("wamid.persist-1")==False)
+bot.SEEN_MESSAGE_IDS.clear(); bot._SEEN_SET.clear()
+bot._load_seen_ids()
+check("dedupe survives restart via file", bot.already_seen("wamid.persist-1")==True)
+
+# --- username / BSUID sender (no phone number) ---
+def _username_payload(text, bsuid, username, name, phone=None):
+    n[0]+=1
+    msg={"id":f"wamid.{n[0]}","timestamp":str(int(time.time())),
+         "type":"text","text":{"body":text},
+         "from_user_id":bsuid,"username":username}
+    contact={"profile":{"name":name,"username":username},
+             "user_id":bsuid}
+    if phone:
+        msg["from"]=phone; contact["wa_id"]=phone
+    return {"object":"whatsapp_business_account","entry":[{
+        "changes":[{"field":"messages","value":{
+            "messaging_product":"whatsapp",
+            "contacts":[contact],"messages":[msg]}}]}]}
+_bs="BD.13491208655302741918"
+r=send(_username_payload("hello",_bs,"alisa.rahman","Alisa Rahman"))
+check("username BSUID sender gets AI reply to BSUID",
+      r and r[0][0]==_bs and "শুনছি" in r[0][1], r)
+r=send(_username_payload("na amake madam bolen",_bs,"alisa.rahman","Alisa Rahman"))
+check("username sender title lock madam",
+      r and "স্যার" not in r[0][1]
+      and bot._TITLE_LOCK.get(_bs)=="ম্যাম", r)
+check("username context keyed by BSUID",
+      _bs in bot.RECENT_CONTEXT and bot._TITLE_LOCK.get(_bs)=="ম্যাম","")
+# same person later with number shared: same chat/title/context
+r=send(_username_payload("k apny",_bs,"alisa.rahman","Alisa Rahman",
+                         phone="8801700010901"))
+check("BSUID+phone alias replies to phone, title kept",
+      r and r[0][0]=="8801700010901" and "স্যার" not in r[0][1], r)
+check("alias migrated context/title to phone key",
+      "8801700010901" in bot.RECENT_CONTEXT
+      and bot._TITLE_LOCK.get("8801700010901")=="ম্যাম","")
+# manual echo to BSUID pauses that chat
+_bs2="BD.99887766554433221100"
+r=send(_username_payload("hello",_bs2,"rahim.k","Rahim"))
+_e={"object":"whatsapp_business_account","entry":[{"changes":[{
+    "field":"smb_message_echoes","value":{"message_echoes":[
+        {"to_user_id":_bs2,"recipient_user_id":_bs2,
+         "id":"wamid.echo-bsuid","type":"text",
+         "text":{"body":"ami team theke bolchi"}}]}}]}]}
+client.post("/webhook",json=_e)
+check("manual echo BSUID pauses chat",
+      _bs2 in bot.HUMAN_PAUSED
+      and send(_username_payload("hello",_bs2,"rahim.k","Rahim"))==[])
+bot.HUMAN_PAUSED.pop(_bs2,None)
+# send_message payload fields
+_posts=[]
+_orig_post=bot._post
+bot._post=lambda payload: _posts.append(payload) or True
+_real_send_message(_bs2,"hi"); _real_send_message("8801700010902","hi")
+_real_send_message("@some.username","hi")
+bot._post=_orig_post
+check("send BSUID uses recipient field, phone uses to, username refused",
+      _posts[0].get("recipient")==_bs2 and "to" not in _posts[0]
+      and _posts[1].get("to")=="8801700010902"
+      and len(_posts)==2, _posts)
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)
