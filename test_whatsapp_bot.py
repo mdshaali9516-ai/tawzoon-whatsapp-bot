@@ -2017,6 +2017,7 @@ check("ocr crop retry fresh lite finds SKU, dead not retried",
       and _tried.count(("k1","gemini-3.8-flash"))==1
       and _tried.count(("k2","gemini-flash-latest"))==1,(_info,_tried))
 # every Gemini slot cooled down -> OCR tries none of them
+time.sleep(1)  # let abandoned early-exit OCR threads settle
 ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear(); _tried.clear()
 for _s in ai._expanded_slots(ai.provider_slots()):
     ai._SLOT_COOLDOWN[(_s[0],_s[1],ai._key_fp(_s[2]),_s[4])]=time.time()+1800
@@ -2027,6 +2028,120 @@ check("ocr all slots in cooldown tries none, returns empty",
       _info=={} and not _tried,(_info,_tried))
 ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear()
 ai.provider_slots,ai._ask_gemini=_orig_slots4,_orig_gem4
+
+# --- general eyes: any picture read text/logo/context; logo != product ---
+_info=ai.parse_screenshot_extraction(
+    '{"kind":"logo","sku":"","name":"TawZoon","candidates":[],'
+    '"visible_text":"TawZoon logo"}')
+check("parser logo kind clears brand name",
+      _info.get("kind")=="logo" and _info.get("name")==""
+      and "TawZoon" in _info.get("visible_text",""), _info)
+_info=ai.parse_screenshot_extraction(
+    '{"kind":"product","sku":"","name":"TawZoon","candidates":[],'
+    '"visible_text":"TawZoon"}')
+check("parser brand-only name downgraded product->logo",
+      _info.get("kind")=="logo" and _info.get("name")=="", _info)
+_info=ai.parse_screenshot_extraction(
+    '{"kind":"product","sku":"","name":"","candidates":[],'
+    '"visible_text":"Tamanna Moni comment: kaj korte agrohi. Reply inbox"}')
+check("parser comment markers downgrade empty product->text",
+      _info.get("kind")=="text", _info)
+_info=ai.parse_screenshot_extraction(
+    '{"kind":"product","sku":"","name":"","candidates":[],'
+    '"visible_text":""}')
+check("parser plain product photo stays product (absent path)",
+      _info.get("kind")=="product", _info)
+_long="line "*300
+_info=ai.parse_screenshot_extraction(
+    '{"kind":"text","visible_text":"call 01337176925 '+_long+'"}')
+check("parser visible_text all-text 1200, phone redacted",
+      len(_info.get("visible_text",""))>500
+      and len(_info.get("visible_text",""))<=1200
+      and "01337176925" not in _info.get("visible_text",""), _info)
+check("ocr merge logo beats empty product slot",
+      ai._merge_ocr([{"kind":"product","name":"","visible_text":""},
+                     {"kind":"logo","visible_text":"TawZoon"}]
+                    ).get("kind")=="logo","")
+check("ocr merge real product name still beats app_ui slot",
+      ai._merge_ocr([{"kind":"app_ui","visible_text":"TawZoon header"},
+                     {"kind":"product","name":"Premium Hoodie",
+                      "visible_text":""}]).get("name")=="Premium Hoodie","")
+# bot: logo picture -> AI context, no visual search, no exact-not-found
+_visual_calls.clear()
+bot.extract_screenshot_product_info=lambda **k:{
+    "kind":"logo","sku":"","name":"","ambiguous":False,
+    "candidates":[],"visible_text":"TawZoon"}
+bot.get_ai_reply=lambda text,context="",**k:(
+    "এটা TawZoon-এর লোগো। কিভাবে সাহায্য করতে পারি, বলুন।","mock")
+r=shot("logo1","8801700011011","eta ki?")
+check("logo picture AI reply, no exact-not-found/visual",
+      r and "লোগো" in r[0][1] and "পাই নাই" not in r[0][1]
+      and not _visual_calls, r)
+# bot: OCR totally empty + logo -> second eye answers, no not-found
+bot.extract_screenshot_product_info=lambda **k:{}
+bot.visual_search_live=lambda b,m=None: (_visual_calls.append(1),
+                                        ("not_found",None,[]))[1]
+bot.get_ai_reply=lambda text,context="",**k:(
+    "এটা TawZoon-এর লোগো, প্রোডাক্ট না।","mock")
+r=shot("logo2","8801700011012","eta ki?")
+check("ocr-empty logo second-eye, no exact-not-found",
+      r and "লোগো" in r[0][1] and "পাই নাই" not in r[0][1], r)
+# bot: OCR empty + real absent product -> PRODUCT_ONLY keeps exact-not-found
+bot.get_ai_reply=lambda text,context="",**k:("PRODUCT_ONLY","mock")
+r=shot("absent2","8801700011013","eta ache?")
+check("ocr-empty absent product exact-not-found unchanged",
+      r and "পাই নাই" in r[0][1] and "?product=" not in r[0][1], r)
+bot.get_ai_reply=_mock_ai_understand
+
+
+# --- lite OCR payload: minimal inline image+text, no config ---
+class _Resp:
+    status_code=200; text=""
+    def json(self):
+        return {"candidates":[{"content":{"parts":[
+            {"text":'{"kind":"text","visible_text":"hi"}'}]}}]}
+_posts=[]
+_orig_post=ai.requests.post
+ai.requests.post=lambda url,**k:(_posts.append((url,k.get("json"))),_Resp())[1]
+_out=ai._ask_gemini("k","gemini-3.5-flash-lite","Read it",
+    image_bytes=b"img",image_mime="image/jpeg",
+    system_prompt=ai.EXTRACT_PROMPT,temperature=0,
+    max_tokens=1600,json_mode=True)
+_pl=_posts[-1][1]
+check("lite OCR minimal payload no generationConfig/system",
+      _out and "generationConfig" not in _pl
+      and "system_instruction" not in _pl
+      and "safetySettings" not in _pl
+      and list(_pl)==["contents"]
+      and "inline_data" in str(_pl)
+      and "kind" in _pl["contents"][0]["parts"][0]["text"], _pl)
+_out=ai._ask_gemini("k","gemini-flash-lite-latest","Read it",
+    image_bytes=b"img",image_mime="image/jpeg",
+    system_prompt=ai.EXTRACT_PROMPT,json_mode=True)
+_pl=_posts[-1][1]
+check("flash-lite-latest OCR minimal payload too",
+      "generationConfig" not in _pl and "inline_data" in str(_pl), _pl)
+_out=ai._ask_gemini("k","gemini-3.8-flash","Read it",
+    image_bytes=b"img",image_mime="image/jpeg",
+    system_prompt=ai.EXTRACT_PROMPT,json_mode=True)
+_pl=_posts[-1][1]
+check("big model OCR payload unchanged json+thinking",
+      _pl.get("generationConfig",{}).get("responseMimeType")
+          =="application/json"
+      and "thinkingConfig" in _pl.get("generationConfig",{}), _pl)
+# big model 400 on OCR config -> one minimal retry, then reads
+class _Resp400(_Resp):
+    status_code=400; text="INVALID_ARGUMENT"
+_seq=[_Resp400(),_Resp()]
+ai.requests.post=lambda url,**k:(_posts.append((url,k.get("json"))),
+                                 _seq.pop(0))[1]
+_out=ai._ask_gemini("k","gemini-3.8-flash","Read it",
+    image_bytes=b"img",image_mime="image/jpeg",
+    system_prompt=ai.EXTRACT_PROMPT,json_mode=True)
+check("ocr 400 minimal retry reads screenshot",
+      _out and "generationConfig" not in _posts[-1][1], _posts[-1])
+ai.requests.post=_orig_post
+
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

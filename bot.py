@@ -1232,7 +1232,7 @@ def _find_product_reply(text, has_image=False, image_bytes=None, image_mime=None
         info = extract_screenshot_product_info(
             image_bytes=image_bytes, image_mime=image_mime,
             caption=text) or {}
-        if info.get("kind") in ("text", "app_ui", "other"):
+        if info.get("kind") in ("text", "app_ui", "logo", "other"):
             # Comment/chat/text/app screenshot, no product for
             # sale shown (Skyline live: Facebook replies thread +
             # "কি প্রোডাক্ট আছে" got exact-not-found). Never visual
@@ -1276,8 +1276,8 @@ def _find_product_reply(text, has_image=False, image_bytes=None, image_mime=None
         # STRICT: detected keywords / extracted names must never
         # claim a similar product as the pictured one.
         if status == "not_found":
-            return EXACT_NOT_FOUND_REPLY, None
-        return PRODUCT_FALLBACK, None
+            return EXACT_NOT_FOUND_REPLY, info
+        return PRODUCT_FALLBACK, info
     if sku:
         status, product = search_live_product_result(text)
         if status == "found" and product:
@@ -1597,6 +1597,39 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
     product_reply, shot_info = _find_product_reply(
         text, has_image=has_image, image_bytes=image_bytes,
         image_mime=image_mime)
+    if product_reply and has_image and not shot_info \
+            and product_reply in (EXACT_NOT_FOUND_REPLY,
+                                  PRODUCT_FALLBACK):
+        # Second eye: screenshot OCR read NOTHING at all (every
+        # vision slot failed), so we do not know this is a
+        # product — a logo/text/chat picture must not get
+        # exact-not-found. AI looks at the picture itself: a
+        # sellable product item -> PRODUCT_ONLY token and the
+        # exact reply stands (absent product unchanged); a
+        # logo/text/chat/scene -> answer from what it reads.
+        eye_reply, _eye_provider = get_ai_reply(
+            "Look at this customer picture with your eyes. If it "
+            "shows a sellable product item itself (a product "
+            "photo or a product page/post), reply with exactly "
+            "PRODUCT_ONLY and nothing else. Otherwise (logo/"
+            "brand mark, comment/chat/text screenshot, app "
+            "screen, document, person, scene) read ALL visible "
+            "text/logo/context in it and answer the customer "
+            "caption in Bangla, short and natural, from what "
+            "you see. Never invent a product, price, SKU or "
+            "link, and never say an exact product was not "
+            "found.\nCustomer caption: "
+            + (text or "(no caption)"),
+            image_bytes=image_bytes, image_mime=image_mime,
+            context=context)
+        eye = (eye_reply or "").strip()
+        if eye and "PRODUCT_ONLY" not in eye.upper() \
+                and "SKU-" not in eye.upper() \
+                and "?product=" not in eye:
+            print("Answered by second-eye vision (OCR empty).",
+                  flush=True)
+            return _with_links(eye, detect_intent(text, has_image=True),
+                               text, context)
     if product_reply:
         return product_reply
     intent = detect_intent(text, has_image=has_image)
@@ -1610,8 +1643,10 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
         visible = (shot_info or {}).get("visible_text") or ""
         if visible or (shot_info or {}).get("kind"):
             message = (
-                "Customer sent a screenshot that is NOT a product "
-                "photo (comment/chat/text/app screen). Read it and "
+                "Customer sent a picture that is NOT a product "
+                "photo (logo/brand mark, comment/chat/text/app "
+                "screen or other picture). Look at it, read ALL "
+                "visible text/logo/context in it, and "
                 "answer the customer caption in that context, in "
                 "Bangla, short and natural. Never say an exact "
                 "product was not found, never invent a product, "

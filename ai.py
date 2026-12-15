@@ -921,24 +921,50 @@ def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image
                 }})
         except requests.RequestException:
             pass  # screenshot fetch failed — answer from text alone
-    try:
-        response = requests.post(
+    # Lite OCR eyes (15 Dec logs): lite models 400
+    # INVALID_ARGUMENT on the full payload (generationConfig /
+    # thinkingConfig / responseMimeType unsupported there), so
+    # screenshot OCR on a lite model sends the MINIMAL payload:
+    # one text part (extract prompt + message) + inline image,
+    # no system_instruction, no generationConfig at all. The
+    # parser already pulls JSON out of plain text. Big models
+    # keep the exact payload as before; conversation unchanged.
+    _lite = "lite" in str(model).lower()
+    def _payload(minimal):
+        if minimal:
+            text = "\n\n".join(
+                t for t in (system_prompt, message) if t)
+            mparts = [{"text": text}] + [
+                pt for pt in parts if "inline_data" in pt]
+            return {"contents": [{"role": "user", "parts": mparts}]}
+        return {
+            **({} if system_prompt == "" else
+               {"system_instruction": {"parts": [{"text": system_prompt or SYSTEM_PROMPT}]}}),
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"temperature": temperature,
+                "maxOutputTokens": max_tokens,
+                **({"responseMimeType": "application/json"}
+                   if json_mode and not _lite else {}),
+                **({"thinkingConfig": {"thinkingBudget": 0}}
+                   if (json_mode or no_thinking) and not _lite
+                   else {})},
+        }
+    def _post(payload):
+        return requests.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{model}:generateContent",
             headers={"x-goog-api-key": api_key,
                      "Content-Type": "application/json"},
-            json={
-                **({} if system_prompt == "" else
-                   {"system_instruction": {"parts": [{"text": system_prompt or SYSTEM_PROMPT}]}}),
-                "contents": [{"role": "user", "parts": parts}],
-                "generationConfig": {"temperature": temperature,
-                    "maxOutputTokens": max_tokens,
-                    **({"responseMimeType": "application/json"} if json_mode else {}),
-                    **({"thinkingConfig": {"thinkingBudget": 0}}
-                       if (json_mode or no_thinking) else {})},
-            },
-            timeout=timeout,
-        )
+            json=payload, timeout=timeout)
+    try:
+        response = _post(_payload(minimal=_lite and json_mode))
+        if response.status_code == 400 and json_mode \
+                and not (_lite and json_mode):
+            # Any other model rejecting the OCR config: one
+            # minimal-payload retry on the same slot.
+            print(f"Gemini {model} OCR 400 — minimal retry",
+                  flush=True)
+            response = _post(_payload(minimal=True))
     except requests.RequestException as error:
         _record_status("gemini", api_key, model, 0)
         print(f"Gemini {model} failed: {type(error).__name__}",
@@ -1007,12 +1033,17 @@ def _ask_openai_compatible(api_key, base_url, model, name, message, image_url=No
 
 
 
-EXTRACT_PROMPT = """You read a customer image/screenshot for TawZoon.
+EXTRACT_PROMPT = """You are the eyes for TawZoon: LOOK at the whole
+customer picture first, whatever it is — product photo, product
+page/post, comment/chat/text screenshot, app screen, logo/brand
+mark, banner, document, person or scene — and READ ALL visible
+text in it (logo/brand words, header/footer, title, SKU/code,
+price, buttons, comment/chat lines) in reading order.
 The image may be a plain product photo, OR a screenshot of a product
 page/post/app screen containing the product picture plus visible UI
 text (title, SKU/code, price, buttons, other products).
 Reply with ONLY one JSON object, no markdown, no explanation:
-{"kind":"product|text|app_ui|other","sku":"","name":"","name_truncated":false,
+{"kind":"product|text|app_ui|logo|other","sku":"","name":"","name_truncated":false,
  "ambiguous":false,"candidates":[{"sku":"","name":""}],
  "visible_text":""}
 Rules:
@@ -1024,7 +1055,9 @@ Rules:
 - name: the visible exact product title of the MAIN product, copied
   word for word. Empty if no title is readable. If the title is cut
   off with ... or partly hidden, copy what is visible and set
-  name_truncated true.
+  name_truncated true. A logo/brand/shop/page/person name (e.g.
+  the word TawZoon in a logo or header) is NEVER a product title:
+  it goes in visible_text only, name stays empty.
 - MAIN product = the largest/central product, the one whose page/post
   this is, or the one the customer caption points to.
 - If several different products are shown (grid/list/related items)
@@ -1044,9 +1077,18 @@ Rules:
   into visible_text so the reply can use that context.
   kind app_ui: an app/website screen with no single product for sale
   (dashboard, orders, balance, login, error, settings...).
-  kind other: anything else with no product for sale shown.
-- visible_text: copy of the key visible words/lines that explain the
-  screen (max 500 chars). Do not include phone numbers.
+  kind logo: a logo/brand mark, shop/page logo, profile picture,
+  icon or banner where NO sellable product itself is shown — a
+  logo is NEVER a product, even our own TawZoon logo. Set sku/name
+  empty, candidates [], and put the logo/brand words in
+  visible_text. (Logo/header PLUS a shown product for sale =
+  kind product for that product; logo words only in visible_text.)
+  kind other: anything else with no product for sale shown
+  (person, scene, document, receipt, notice...).
+- visible_text: ALL readable visible text that explains the
+  picture, in reading order — logo/brand words, header, comment/
+  chat lines, buttons, footer (max 1200 chars). Do not include
+  phone numbers.
 - Plain product photo with no readable text: kind product, sku and
   name empty, ambiguous false."""
 
@@ -1069,6 +1111,28 @@ def _clean_name(value):
     return name[:160]
 
 
+NON_PRODUCT_KINDS = ("text", "app_ui", "logo", "other")
+
+_BRAND_ONLY_TOKENS = {
+    "tawzoon", "tawzoonbd", "তাওজুন", "তাওয়জুন", "logo", "লোগো",
+    "brand", "shop", "store", "page", "profile", "official",
+    "facebook", "whatsapp", "messenger", "bd", "bangladesh",
+}
+
+_NON_PRODUCT_TEXT_RE = re.compile(
+    r"comment|reply|replies|inbox|message|chat|logo|লোগো|"
+    r"কমেন্ট|ইনবক্স|মেসেজ|write a|public comment|"
+    r"কাজ করতে আগ্রহী|অভিজ্ঞতা আছে", re.I)
+
+
+def _is_brand_only_name(value):
+    """True when a read 'name' is only brand/logo words."""
+    tokens = re.findall(r"[\w\u0980-\u09FF]+",
+                        str(value or "").lower())
+    return bool(tokens) and all(t in _BRAND_ONLY_TOKENS
+                                for t in tokens)
+
+
 def parse_screenshot_extraction(reply):
     """Vision reply -> validated dict, or {} if unusable.
 
@@ -1089,8 +1153,19 @@ def parse_screenshot_extraction(reply):
     if not isinstance(data, dict):
         return {}
     kind = str(data.get("kind") or "").strip().lower()
-    if kind not in ("product", "text", "app_ui", "other"):
-        kind = "product" if (data.get("sku") or data.get("name")) else ""
+    visible_raw = re.sub(r"\s+", " ",
+                         str(data.get("visible_text") or ""))
+    # Never carry a phone number out of a screenshot.
+    visible_raw = re.sub(r"(?:\+?880|0)1[3-9]\d{8}", "", visible_raw)
+    if kind not in ("product", "text", "app_ui", "logo", "other"):
+        if _is_brand_only_name(data.get("name")):
+            kind = "logo"
+        elif data.get("sku") or data.get("name"):
+            kind = "product"
+        elif visible_raw:
+            kind = "text"
+        else:
+            kind = ""
     candidates, seen = [], set()
     for item in data.get("candidates") or []:
         if not isinstance(item, dict):
@@ -1103,8 +1178,20 @@ def parse_screenshot_extraction(reply):
             candidates.append(cand)
     main_sku = _clean_sku(data.get("sku"))
     main_name = _clean_name(data.get("name"))
-    if kind in ("text", "app_ui", "other"):
-        # Non-product screenshot (comment/chat/app/other): a name
+    # Deterministic eyes guard: a brand/logo word read as the
+    # "product name" (live: TawZoon logo treated as a product)
+    # is a logo, never a product — unless a real SKU was read.
+    if kind == "product" and not main_sku \
+            and _is_brand_only_name(main_name):
+        kind = "logo"
+    # Comment/chat/logo markers in the read text + no SKU + no
+    # real product title = non-product picture mislabelled
+    # product; the AI answers from the text, never not-found.
+    if kind == "product" and not main_sku and not main_name \
+            and _NON_PRODUCT_TEXT_RE.search(visible_raw):
+        kind = "text"
+    if kind in NON_PRODUCT_KINDS:
+        # Non-product screenshot (comment/chat/app/logo/other): a name
         # read from the text (a person, a page) is NOT a product
         # title and must never enter exact product search. A
         # visible SKU code in the text may still be answered.
@@ -1121,8 +1208,7 @@ def parse_screenshot_extraction(reply):
         "name_truncated": data.get("name_truncated") is True,
         "ambiguous": ambiguous,
         "candidates": candidates[:4],
-        "visible_text": re.sub(r"\s+", " ",
-                               str(data.get("visible_text") or ""))[:500],
+        "visible_text": visible_raw.strip()[:1200],
     }
 
 
@@ -1148,28 +1234,48 @@ def _ocr_image_variants(image_bytes, image_mime):
 
 
 def _merge_ocr(infos):
-    """Best merged extraction: SKU wins, then candidates/name."""
+    """Best merged extraction: SKU wins, then candidates/name.
+
+    Eyes voting: several slots reading a non-product picture
+    (logo/text/chat) beat a slot that called it an empty
+    product — a logo must not become exact-not-found. A real
+    SKU/title/candidates still win exactly as before, and the
+    longest read text is carried onto the winning info."""
     infos = [i for i in infos if i]
     if not infos:
         return {}
+    longest_text = max((i.get("visible_text") or "" for i in infos),
+                       key=len, default="")
+    def _with_text(info):
+        if longest_text and not info.get("visible_text"):
+            info = dict(info); info["visible_text"] = longest_text
+        return info
     for info in infos:
         if info.get("sku"):
-            return info
+            return _with_text(info)
+    non_product = [i for i in infos
+                   if i.get("kind") in NON_PRODUCT_KINDS]
+    productish = [i for i in infos if i.get("kind") == "product"]
+    if non_product and not any(i.get("candidates") for i in infos) \
+            and all(not i.get("name") or _is_brand_only_name(i.get("name"))
+                    for i in productish) \
+            and (len(non_product) >= 2 or not productish
+                 or any(i.get("kind") == "logo" for i in non_product)):
+        return max(non_product,
+                   key=lambda i: len(i.get("visible_text") or ""))
     cand_skus = {c["sku"] for i in infos for c in i.get("candidates") or []
                  if c.get("sku")}
     if len(cand_skus) == 1:
         merged = dict(infos[0]); merged["sku"] = cand_skus.pop()
         merged["ambiguous"] = False
-        return merged
+        return _with_text(merged)
     for info in infos:
         if info.get("name") or info.get("candidates"):
-            return info
-    non_product = [i for i in infos if i.get("kind") in
-                   ("text", "app_ui", "other")]
+            return _with_text(info)
     if non_product:
         return max(non_product,
                    key=lambda i: len(i.get("visible_text") or ""))
-    return infos[0]
+    return _with_text(infos[0])
 
 
 def extract_screenshot_product_info(image_bytes=None, image_mime=None,
@@ -1222,7 +1328,7 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
                                 image_bytes=img_bytes, image_mime=img_mime,
                                 system_prompt=EXTRACT_PROMPT,
                                 temperature=0, timeout=18,
-                                max_tokens=1200, json_mode=True)
+                                max_tokens=1600, json_mode=True)
             if not reply and _last_status("gemini", key, model) == 429:
                 _mark_cooldown(slot)
             info = parse_screenshot_extraction(reply)
@@ -1258,7 +1364,7 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
                                     limit=6))
     if info.get("sku") or info.get("name"):
         return info
-    if info.get("kind") in ("text", "app_ui", "other") \
+    if info.get("kind") in NON_PRODUCT_KINDS \
             and info.get("visible_text"):
         # Understood non-product screenshot: do not retry text-band
         # crops (they could hallucinate a product from comment
@@ -1273,7 +1379,7 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
         merged = _merge_ocr([info, retry])
         if merged.get("sku") or merged.get("name") \
                 or merged.get("candidates") \
-                or (merged.get("kind") in ("text", "app_ui", "other")
+                or (merged.get("kind") in NON_PRODUCT_KINDS
                     and merged.get("visible_text")):
             return merged
         info = merged or info
