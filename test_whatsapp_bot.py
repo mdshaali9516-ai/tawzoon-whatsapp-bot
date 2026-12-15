@@ -1055,7 +1055,11 @@ for _q in ("hi","k apny","bujlam na","many ki.","assa bujsi akhone ki hoy",
            "ajke weather kemon","hoodie kinte chai dam koto",
            "na bhai kaj na product dam"):
     _r=bot.build_reply(_q,context="customer: hoodie dam\nbusiness: কোন হুডিটা?")
-    check(f"AI-first varied {_q}", "নিজের ভাষায়" in _r
+    # Office+work: a reply omitting Mohammadpur/work is
+    # completed by the guard (live A-Z defect), not sent as-is.
+    _ok=("মোহাম্মদপুর" in _r and "রিসেলিং" in _r) \
+        if _q.startswith("office") else "নিজের ভাষায়" in _r
+    check(f"AI-first varied {_q}", _ok
           and "download" not in _r and "register" not in _r,_r)
 check("AI called for every conversational topic",len(_calls)==10,_calls)
 # validation: short 1-2 sentences, no AI links/pitch/fixed hello
@@ -1215,7 +1219,7 @@ check("polish legit team-work fact kept",
       "টিমের কাজ" in _r and ai.validate_reply(
           _r,"office kothay ki kaj koren",""),_r)
 _r=ai.repair_reply("আন্তরিকভাবে ক্ষমাপ্রার্থী স্যার, ভুল রিপ্লাই দিয়েছি। "
-    "ঠিকটা হলো অফিস মোহাম্মদপুরে। আরেকটা লম্বা লাইন এখানে।",
+    "ঠিকটা হলো অফিস মোহাম্মদপুরে। আরেকটা লম্বা লাইন এখানে আছে।",
     "tumi vul reply diso","")
 check("strong formal-ish clear 3 sentences allowed",
       ai.validate_reply(_r,"tumi vul reply diso","")
@@ -1467,6 +1471,94 @@ _r,_prov=ai.get_ai_reply("hoodie kinte chai dam koto")
 check("salvage hoodie complete sentence, fragment dropped",
       _r=="হুডির দাম ডিজাইন অনুযায়ী আলাদা হয়।",_r)
 ai.provider_slots,ai._ask_gemini=_orig_slots5,_orig_gem5
+
+
+# --- remaining A-Z defects: truncated endings / office /
+# title lock / blame / repetition / assumed picture ---
+for _frag,_ask in (
+    ("আজকের আবহাওয়া অ্যাপ থেকে জেনে।","ajke weather kemon hobe"),
+    ("আপনার মোবাইল নম্বরটি।","address change korbo"),
+    ("ফেরতের বিষয়টা এখানে।","customer product ferot dise"),
+    ("ড্যাশবোর্ড ভিজিট।","dashboard link dao"),
+    ("ব্যালেন্স চেক।সেখান","balance koto ache")):
+    check(f"A-Z truncated ending rejected {_frag[-12:]}",
+          ai._validate_reason(_frag,_ask,"")=="incomplete-sentence"
+          and ai._salvage_reply(_frag,_ask,"")=="",_frag)
+_r=ai._salvage_reply("ব্যালেন্স ড্যাশবোর্ডে দেখতে পারবেন। চেক।সেখান",
+    "balance koto ache","")
+check("A-Z salvage keeps complete, drops glued fragments",
+      _r=="ব্যালেন্স ড্যাশবোর্ডে দেখতে পারবেন।",_r)
+_r=ai._salvage_reply("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে।",
+    "office kothay ar ekhane ki kaj koren","")
+check("A-Z office salvage completes work part",
+      "মোহাম্মদপুর" in _r and "রিসেলিং" in _r
+      and "রেফারেন্স" in _r,_r)
+_r=ai._salvage_reply("দুঃখিত, ভুল বুঝেছিলাম।",
+    "apnader office kothay ekhane ki kaj koren","")
+check("A-Z office voice generic sorry -> office+work",
+      "মোহাম্মদপুর" in _r and "রিসেলিং" in _r
+      and "রেফারেন্স" in _r,_r)
+bot.get_ai_reply=lambda *a,**k:(
+    "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে, স্যার।","mock")
+_r=bot.build_reply("office kothay ar ekhane ki kaj koren",context="")
+check("A-Z office text guard adds work, never omits",
+      "মোহাম্মদপুর" in _r and "রিসেলিং" in _r
+      and "রেফারেন্স" in _r,_r)
+bot.get_ai_reply=lambda *a,**k:("দুঃখিত, ভুল বুঝেছিলাম।","mock")
+_r=bot.build_reply("apnader office kothay, ekhane ki kaj koren",
+    context="")
+check("A-Z office voice guard answers office+work",
+      "মোহাম্মদপুর" in _r and "রিসেলিং" in _r
+      and "রেফারেন্স" in _r,_r)
+bot.add_respect("ঠিক আছে, এখন থেকে ম্যাম বলেই ডাকব।","Rahim",
+    sender="az-lock",customer_text="na amake madam bolen")
+_r=bot.add_respect("অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে, স্যার। "
+    "এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।","Rahim",
+    sender="az-lock",
+    context="customer: sir bolen\ncustomer: office kothay",
+    customer_text="office kothay ar ekhane ki kaj koren")
+check("A-Z title lock persists, no sir flip after madam",
+      "স্যার" not in _r and _r.count("ম্যাম")==1
+      and "মোহাম্মদপুর" in _r,_r)
+_r=bot._apply_locked_title(
+    "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ। বলুন স্যার, কী জানতে চান?",
+    "Rahim",sender="az-lock",customer_text="assalamu alaikum")
+check("A-Z salam path keeps locked madam",
+      "স্যার" not in _r and "ম্যাম" in _r,_r)
+check("A-Z madam blame rejected",
+      ai._validate_reason("আপনি আগে বলেননি কেন, ম্যাম? ঠিক আছে।",
+          "na amake madam bolen","")=="title-correction-blame","")
+_r=ai._salvage_reply("আপনি আগে বলেননি কেন, ম্যাম?",
+    "na amake madam bolen","")
+check("A-Z madam blame salvage clean ack only madam",
+      "ম্যাম বলেই ডাকব" in _r and "বলেননি" not in _r
+      and "স্যার" not in _r,_r)
+bot.get_ai_reply=lambda *a,**k:(
+    "আপনার আগে বলা উচিত ছিল, ম্যাম।","mock")
+_r=bot.build_reply("na amake madam bole dakben",context="")
+check("A-Z madam blame guard clean ack",
+      "ম্যাম বলেই ডাকব" in _r and "উচিত ছিল" not in _r,_r)
+check("A-Z reference repetition rejected",
+      ai._validate_reason("রেফারেন্সে কেউ যোগ দিলে রেফারেন্স "
+          "ইনকাম হয়। রেফারেন্স ইনকাম থেকে আয় বাড়ে।",
+          "reference income ache naki","")=="repetition","")
+_r=ai.repair_reply("রেফারেন্স ইনকাম আছে। রেফারেন্স ইনকাম আছে।",
+    "ami kaj korte chai, reference income ache naki","")
+check("A-Z reference duplicate sentence deduped",
+      _r.count("রেফারেন্স ইনকাম আছে")==1
+      and ai.validate_reply(
+          _r,"ami kaj korte chai, reference income ache naki",""),_r)
+check("A-Z correction assumes picture rejected",
+      ai._validate_reason("দুঃখিত, ভুল বুঝেছিলাম। ছবিটা পাঠান।",
+          "tumi vul reply diso","")=="correction-assumes-picture"
+      and ai.validate_reply("দুঃখিত, ভুল বুঝেছিলাম। ছবিটা পাঠান।",
+          "tumi vul reply diso",
+          "customer: hoodie dam koto"),"")
+_r=ai._salvage_reply("দুঃখিত, ভুল বুঝেছিলাম। ছবিটা পাঠান।",
+    "tumi vul reply diso","")
+check("A-Z correction salvage sorry kept, picture dropped",
+      "দুঃখিত" in _r and "ছবি" not in _r,_r)
+bot.get_ai_reply=_mock_ai_understand
 
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))

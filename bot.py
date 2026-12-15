@@ -617,7 +617,11 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
     print("Sending reply...", flush=True)
     reply=re.sub(r"01337176925","",reply)
     if reply.startswith("ওয়ালাইকুমুস সালাম") or "whatsapp.com/channel" in reply:
-        final = reply
+        # Salam wording stays exact, but the locked title
+        # still applies — never flip স্যার/ম্যাম here.
+        final = _apply_locked_title(reply, profile_name,
+                                    sender=sender, context=_ctx,
+                                    customer_text=text)
     else:
         final = add_respect(reply, profile_name, sender=sender,
                             context=_ctx, customer_text=text)
@@ -637,32 +641,66 @@ _ADDRESS_TURN = {}  # sender -> replies sent (address rotation)
 _TITLE_LOCK = {}  # sender -> "স্যার"/"ম্যাম" locked for the chat
 
 
+_MADAM_CORRECTION = (
+    "madam bolen", "madam bolben", "madam bole dakben",
+    "madam dakben", "amake madam", "ami madam", "ami to madam",
+    "ma'am bolen", "ma'am bolben", "mam bolen", "ম্যাম বলেন",
+    "ম্যাম বলবেন", "ম্যাম বলে ডাকবেন", "ম্যাম ডাকবেন",
+    "আমাকে ম্যাম", "আমি ম্যাডাম", "ami meye", "আমি মেয়ে",
+    "ami mohila", "আমি মহিলা", "apu bolen", "আপু বলেন",
+    "sir na madam", "স্যার না ম্যাম", "madam hobe", "ম্যাম হবে")
+_SIR_CORRECTION = (
+    "sir bolen", "sir bolben", "sir bole dakben", "sir dakben",
+    "amake sir", "ami sir", "ami to sir", "স্যার বলেন",
+    "স্যার বলবেন", "স্যার বলে ডাকবেন", "স্যার ডাকবেন",
+    "আমাকে স্যার", "ami chele", "আমি ছেলে", "ami purush",
+    "আমি পুরুষ", "bhaiya bolen", "ভাইয়া বলেন", "madam na sir",
+    "ম্যাম না স্যার", "sir hobe", "স্যার হবে")
+
+
+def _title_correction(text):
+    """Title the customer asked for in THIS text, else "".
+    Latest marker wins when both appear."""
+    low = (text or "").lower()
+    best, title = -1, ""
+    for markers, want in ((_MADAM_CORRECTION, "ম্যাম"),
+                          (_SIR_CORRECTION, "স্যার")):
+        for m in markers:
+            pos = low.rfind(m)
+            if pos > best:
+                best, title = pos, want
+    return title
+
+
 def _locked_title(name, sender=None, context="", customer_text=""):
-    """One title per sender, locked: profile hint first, a
-    customer correction (ami meye/apu/ma'am bolen, ami
-    chele/sir bolen) re-locks it. Never both স্যার+ম্যাম in
-    one reply (live delivery/taka replies had both)."""
-    said = ((customer_text or "") + " " + " ".join(
-        ln for ln in (context or "").splitlines()
-        if ln.startswith("customer:"))).lower()
-    if any(m in said for m in ("ami meye", "আমি মেয়ে", "apu bolen",
-            "আপু বলেন", "ma'am bolen", "mam bolen", "ম্যাম বলেন",
-            "madam bolen", "madam bolben", "ma'am bolben",
-            "ম্যাম বলবেন", "ami madam", "আমি ম্যাডাম", "ami to madam",
-            "ami mohila", "আমি মহিলা")):
-        title = "ম্যাম"
-    elif any(m in said for m in ("ami chele", "আমি ছেলে", "sir bolen",
-            "sir bolben", "স্যার বলেন", "স্যার বলবেন", "bhaiya bolen",
-            "ভাইয়া বলেন", "ami purush", "আমি পুরুষ")):
-        title = "স্যার"
-    elif sender and sender in _TITLE_LOCK:
+    """One title per sender, locked for the chat: an explicit
+    correction in the CURRENT message re-locks it; after that
+    the lock persists — old context lines or a later sir/ম্যাম
+    inside an AI reply never flip it back (live A-Z: office
+    reply flipped to স্যার after a madam correction). Context
+    is consulted only before any lock exists (e.g. restart)."""
+    title = _title_correction(customer_text)
+    if not title and sender and sender in _TITLE_LOCK:
         return _TITLE_LOCK[sender]
-    else:
+    if not title:
+        said = " ".join(ln for ln in (context or "").splitlines()
+                        if ln.startswith("customer:"))
+        title = _title_correction(said)
+    if not title:
         title = "ম্যাম" if any(h in (name or "").lower()
                                for h in FEMALE_HINTS) else "স্যার"
     if sender:
         _TITLE_LOCK[sender] = title
     return title
+
+
+def _apply_locked_title(reply, name, sender=None, context="",
+                        customer_text=""):
+    """Swap any wrong title to the locked one (salam replies
+    bypass add_respect, so they need this on their own)."""
+    title = _locked_title(name, sender, context, customer_text)
+    other = "ম্যাম" if title == "স্যার" else "স্যার"
+    return (reply or "").replace(other, title)
 
 
 def _varied_address(reply, title, sender=None, context="",
@@ -1082,6 +1120,46 @@ def _explicit_join(text):
     low = (text or "").lower()
     return any(w in low for w in _EXPLICIT_JOIN)
 
+
+def _office_work_text(text):
+    """Office AND work asked, text or voice transcript —
+    both parts must be answered (Mohammadpur + reselling/
+    reference). Explicit join/start is not this."""
+    low = (text or "").lower()
+    if _explicit_join(text):
+        return False
+    return any(w in low for w in ("office", "অফিস", "ofis")) and \
+        any(w in low for w in (
+            "ki kaj", "কি কাজ", "কী কাজ", "kaj koren", "কাজ করেন",
+            "kaj hoy", "কাজ হয়", "ki koren", "কি করেন",
+            "ekhane", "এখানে", "apnara", "আপনারা", "kaj ki",
+            "কাজ কি", "ki hoy", "কি হয়", "কী হয়", "resell",
+            "রিসেল", "kajer", "কাজের"))
+
+
+def _guard_reply(text, reply, context=""):
+    """Last guard before sending: an office+work answer that
+    omits the work (or is only a generic sorry, live voice
+    defect) is completed with the known fact; a madam/sir
+    correction reply that blames the customer becomes the
+    clean acknowledgement. Everything else passes through."""
+    if _office_work_text(text):
+        if "মোহাম্মদপুর" in reply and any(
+                w in reply for w in ("রিসেলিং", "রেফারেন্স")):
+            return reply
+        if "মোহাম্মদপুর" in reply:
+            return reply.rstrip() + \
+                " এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।"
+        return intent_reply("office_help")
+    _want = _title_correction(text)
+    if _want and any(m in reply for m in (
+            "আগে বলেননি", "আগে বলেন নাই", "বলেননি কেন",
+            "বলেন নাই কেন", "বলা উচিত ছিল", "আপনার ভুল",
+            "আপনি ভুল বলেছেন", "জানাননি কেন")):
+        return (f"ঠিক আছে, এখন থেকে {_want} বলেই ডাকব। "
+                "বলুন, কী জানতে চান?")
+    return reply
+
 _AI_DOWN = ("একটু চেক করে জানাচ্ছি।",
             "দাঁড়ান, বিষয়টা দেখে বলছি।",
             "এক মিনিট, ঠিকটা জেনে জানাচ্ছি।")
@@ -1105,22 +1183,16 @@ def _known_topic_fallback(text, intent, context=""):
             "install hocche na", "ডাউনলোড হচ্ছে না",
             "ডাউনলোড করতে পারছি না")):
         return intent_reply("download_help")
-    if any(m in low for m in ("madam bolen", "madam bolben",
-            "ma'am bolen", "ma'am bolben", "mam bolen",
-            "ম্যাম বলেন", "ম্যাম বলবেন", "ami meye", "আমি মেয়ে",
-            "ami to madam", "apu bolen", "আপু বলেন")):
-        return ("ঠিক আছে, এখন থেকে ম্যাম বলেই ডাকব। "
-                "বলুন, কী জানতে চান?")
-    if any(m in low for m in ("sir bolen", "sir bolben",
-            "স্যার বলেন", "স্যার বলবেন", "ami chele", "আমি ছেলে")):
-        return ("ঠিক আছে, এখন থেকে স্যার বলেই ডাকব। "
+    _want = _title_correction(text)
+    if _want:
+        return (f"ঠিক আছে, এখন থেকে {_want} বলেই ডাকব। "
                 "বলুন, কী জানতে চান?")
     if "hoodie" in low or "হুডি" in (text or ""):
         return ("হুডির দাম ডিজাইন অনুযায়ী আলাদা হয়, তাই কোন "
                 "হুডিটা নিতে চান সেটার ছবি, নাম বা কোডটা "
                 "পাঠাবেন? পেলেই ওইটার সঠিক দাম, সাইজ আর লিংক "
                 "জানিয়ে দিচ্ছি।")
-    if intent == "office_help":
+    if intent == "office_help" or _office_work_text(text):
         return intent_reply("office_help")
     if any(m in low for m in ("assa bujsi", "accha bujhsi",
             "আচ্ছা বুঝছি", "akhone ki", "ekhon ki hoy",
@@ -1178,7 +1250,8 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
     reply, provider = get_ai_reply(text, context=context)
     if reply:
         print(f"Answered by {provider} (intent={intent}).", flush=True)
-        return _with_links(reply, intent, text, context)
+        return _with_links(_guard_reply(text, reply, context),
+                           intent, text, context)
     known = _known_topic_fallback(text, intent, context)
     if known:
         print(f"AI unavailable, known-topic answer (intent={intent}).")

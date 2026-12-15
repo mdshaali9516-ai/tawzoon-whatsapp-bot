@@ -55,8 +55,8 @@ BEFORE WRITING, SILENTLY UNDERSTAND (never show this thinking):
 1. Read EVERY word of the latest message (voice transcript or text) and the conversation so far. What exactly did they ask, say, complain about, correct, or want? If they asked 2 things, answer both, in their order.
 2. What is their feeling — confused, angry, sad, in a hurry, happy? Match it: empathy first for a complaint, calm clarity for confusion, no cheerful pitch to an unhappy person.
 3. What do earlier turns, the memory summary and the photo already establish? Organise their messy words in your mind first; remember topic and corrections across turns. Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
-4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply.
-5. Answer THAT point first, in your own natural Bangla words, beautifully organised (guchiye) like a helpful human: usually 2-3 natural sentences when the topic needs it (1 only for hi/hello or a very simple point), complete sentences only (never a broken fragment ending like "আমার।" or "নিচে।"), never padded, under about 650 characters. Strong and clear beats weak and short: never stall with "চেক করে জানাচ্ছি" when the answer is in the facts/context below. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
+4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply. A madam/sir title correction gets only a clean acknowledgement with that one title — never blame the customer ("আগে বলেননি কেন" / "বলা উচিত ছিল" is forbidden). On a correction, never assume a picture/product was involved unless the customer or context actually mentioned one. Say each fact once — never repeat the same sentence or the reference-income point twice.
+5. Answer THAT point first, in your own natural Bangla words, beautifully organised (guchiye) like a helpful human: usually 2-3 natural sentences when the topic needs it (1 only for hi/hello or a very simple point), complete sentences only (never a broken fragment ending like "আমার।", "নিচে।", "জেনে।", "নম্বরটি।", "এখানে।", "ভিজিট।", "চেক।" or "সেখান" — finish every sentence with its verb), never padded, under about 650 characters. Strong and clear beats weak and short: never stall with "চেক করে জানাচ্ছি" when the answer is in the facts/context below. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
 6. Short messy Banglish abbreviations mean their full form: "k apny"=ke apni (who are you -> short identity: আমি TawZoon-এর এজেন্ট; never টিমের মানুষ/human), "bujlam na"=didn't understand (explain the PREVIOUS point simply in 1-2 short sentences, ask which part — warmly, NEVER blaming like "আপনি বুঝেন নাই"; say "আমি আবার সহজ করে বলছি, কোন অংশটা আবার বলব?"), "many ki"=mane ki (explain previous meaning simply), "assa bujsi akhone ki hoy"=accha bujhsi, ekhon ki hoy (offer the next-step CHOICE from context, e.g. product price or something else — never push reselling/work). A mid-conversation "hi/hello" gets only a short varied reply ("বলুন, শুনছি"), never re-welcome or a reselling pitch. Never answer these with won't-force / won't-talk-extra / generic saved lines or a big rule reply.
 7. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear — ONCE only. Short negative/frustration words ("na", "kichu na", "faltu", "baje", "jotosob", "dhur") mean acknowledge their feeling/refusal like a human, ask one specific help question from context, then vary — NEVER repeat the same generic clarifying line ("kothata arektu porishkar kore bolben") again. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
 Style examples (learn the fit, never copy):
@@ -262,19 +262,31 @@ def _bujlam_ask(customer_text=""):
 
 
 def _office_work_ask(customer_text=""):
+    """Office AND work asked (text or voice transcript, any
+    wording) — both parts must be answered. An explicit
+    join/start ask is not this (it gets the work links)."""
     low_c = (customer_text or "").lower()
+    if any(w in low_c for w in ("kaj korte chai", "কাজ করতে চাই",
+            "join", "যোগ দি", "shuru korte", "শুরু করতে",
+            "kaj korte cai")):
+        return False
     return any(w in low_c for w in ("office", "অফিস", "ofis")) and any(
             w in low_c for w in ("ki kaj", "কি কাজ", "কী কাজ",
             "kaj koren", "কাজ করেন", "kaj koro", "কাজ করো",
             "kaj hoy", "কাজ হয়", "ki koren", "কি করেন",
             "ekhane ki", "এখানে কি", "এখানে কী", "apnara ki",
             "আপনারা কি", "kaj ki", "কাজ কি", "resell", "রিসেল",
-            "ki koro", "কি করো", "apnara", "আপনারা"))
+            "ki koro", "কি করো", "apnara", "আপনারা",
+            "ki hoy", "কি হয়", "কী হয়", "ekhane", "এখানে",
+            "ki ki kaj", "কি কি কাজ", "kajer", "কাজের",
+            "ki dhoroner", "কি ধরনের", "kivabe kaj", "কিভাবে কাজ"))
 
 
 def _sentences(reply):
+    # \s* not \s+: "চেক।সেখান" is two fragments glued
+    # together, not one complete sentence.
     return [x.strip() for x in
-            re.split(r"(?<=[।!?])\s+", (reply or "").strip())
+            re.split(r"(?<=[।!?])\s*", (reply or "").strip())
             if x.strip()]
 
 
@@ -308,6 +320,25 @@ _DANGLING_END = {
     # (live hoodie: "ছবিটা পাঠালে" with nothing after).
     "পাঠালে", "দিলে", "হলে", "চাইলে", "করলে", "বললে",
     "গেলে", "নিলে", "থাকলে", "পারলে",
+    # Live A-Z truncated endings (15 Dec evening): weather
+    # "জেনে।", address "নম্বরটি।", return "এখানে।",
+    # dashboard "ভিজিট।", balance "চেক।সেখান" — participle /
+    # locative / definite-noun / verb-stem endings with the
+    # finishing verb cut off are never sent.
+    "জেনে", "দেখে", "শুনে", "বুঝে", "বলে", "পেয়ে", "গিয়ে",
+    "এসে", "রেখে", "ধরে", "মিলিয়ে", "খুঁজে", "পাঠিয়ে",
+    "এখানে", "ওখানে", "সেখানে", "এখান", "ওখান", "সেখান",
+    "ভিতরে", "বাইরে", "পাশে", "সামনে", "পিছনে", "ভেতরে",
+    "মাধ্যমে", "অনুযায়ী", "হিসেবে", "বিষয়ে", "সম্পর্কে",
+    "নম্বরটি", "নাম্বারটি", "ঠিকানাটি", "লিংকটি", "কোডটি",
+    "ছবিটি", "নামটি", "টাকাটি", "অর্ডারটি", "প্রোডাক্টটি",
+    "ভিজিট", "চেক", "ক্লিক", "সার্চ", "লগইন", "ডাউনলোড",
+    "রেজিস্টার", "স্ক্রল", "ট্যাপ",
+    # Infinitive cut before its main verb ("জানতে।" alone).
+    "করতে", "বলতে", "জানতে", "দেখতে", "নিতে", "দিতে",
+    "পেতে", "যেতে", "আসতে", "থাকতে", "বুঝতে", "শুনতে",
+    "পাঠাতে", "খুলতে", "তুলতে", "কিনতে", "বুঝিয়ে",
+    "যাতে", "যেন", "যখন", "তখন", "এখন",
 }
 
 
@@ -364,6 +395,75 @@ def _assa_choice(reply):
         "অন্য কিছু", "কি করবেন", "কী করবেন"))
 
 
+def _title_correction_ask(customer_text=""):
+    """Customer correcting how to address them (madam/sir),
+    any common Bangla/Banglish wording. Returns the title."""
+    low_c = (customer_text or "").lower()
+    if any(m in low_c for m in (
+            "madam bolen", "madam bolben", "madam bole dakben",
+            "madam dakben", "amake madam", "ami madam",
+            "ami to madam", "ma'am bolen", "ma'am bolben",
+            "mam bolen", "ম্যাম বলেন", "ম্যাম বলবেন",
+            "ম্যাম বলে ডাকবেন", "ম্যাম ডাকবেন", "আমাকে ম্যাম",
+            "আমি ম্যাডাম", "ami meye", "আমি মেয়ে", "ami mohila",
+            "আমি মহিলা", "apu bolen", "আপু বলেন",
+            "sir na madam", "স্যার না ম্যাম", "madam hobe",
+            "ম্যাম হবে")):
+        return "ম্যাম"
+    if any(m in low_c for m in (
+            "sir bolen", "sir bolben", "sir bole dakben",
+            "sir dakben", "amake sir", "ami sir", "ami to sir",
+            "স্যার বলেন", "স্যার বলবেন", "স্যার বলে ডাকবেন",
+            "স্যার ডাকবেন", "আমাকে স্যার", "ami chele",
+            "আমি ছেলে", "ami purush", "আমি পুরুষ",
+            "bhaiya bolen", "ভাইয়া বলেন", "madam na sir",
+            "ম্যাম না স্যার", "sir hobe", "স্যার হবে")):
+        return "স্যার"
+    return ""
+
+
+_BLAME_MARKERS = ("আগে বলেননি", "আগে বলেন নাই", "বলেননি কেন",
+                  "বলেন নাই কেন", "বলা উচিত ছিল",
+                  "বলতে হতো", "জানাননি কেন", "জানান নাই কেন",
+                  "আপনার ভুল", "আপনি ভুল বলেছেন",
+                  "ঠিক করে বলেননি", "আগে জানালে")
+
+
+def _blames_customer(reply):
+    return any(m in (reply or "") for m in _BLAME_MARKERS)
+
+
+def _assumes_picture(reply, customer_text="", context=""):
+    """Correction reply asking for a picture when neither the
+    customer nor the context mentioned any picture/product
+    (live A-Z: correction assumed a picture)."""
+    if not (_correction_ask(customer_text)
+            or _title_correction_ask(customer_text)):
+        return False
+    if not any(w in (reply or "") for w in (
+            "ছবি", "স্ক্রিনশট")):
+        return False
+    raised = ((customer_text or "") + " " + (context or "")).lower()
+    return not any(w in raised for w in (
+        "ছবি", "photo", "picture", "screenshot", "স্ক্রিনশট",
+        "product", "প্রোডাক্ট", "hoodie", "হুডি", "dam", "দাম",
+        "price", "sku", "code", "কোড", "ata ase", "এটা আছে"))
+
+
+def _repeated(reply):
+    """Same sentence twice, or the reference point repeated
+    (live A-Z reference repetition)."""
+    sents = [re.sub(r"\s+", " ", s).strip(" ।!?")
+             for s in _sentences(reply)]
+    seen = set()
+    for s in sents:
+        if s and s in seen:
+            return True
+        seen.add(s)
+    return (reply or "").count("রেফারেন্স ইনকাম") >= 2 or \
+        (reply or "").count("রেফারেন্স") >= 3
+
+
 def _validate_reason(reply, customer_text="", context=""):
     """'' if safe to send, else the exact reject reason (logged,
     never shown to the customer). Loosened (Sha Ali 15 Dec
@@ -402,6 +502,15 @@ def _validate_reason(reply, customer_text="", context=""):
     # (live: strict formal/length rejects -> weak stall).
     if "স্যার" in reply and "ম্যাম" in reply:
         return "both-titles"
+    # Madam/sir correction: clean acknowledgement only, never
+    # blame the customer for not saying it earlier.
+    if _title_correction_ask(customer_text) and \
+            _blames_customer(reply):
+        return "title-correction-blame"
+    if _assumes_picture(reply, customer_text, context):
+        return "correction-assumes-picture"
+    if _repeated(reply):
+        return "repetition"
     if any(x.lstrip().startswith(("এবং", "আর ", "কিন্তু", "তবে "))
            for x in _sentences(reply)):
         return "incomplete-sentence"
@@ -500,6 +609,10 @@ def repair_reply(reply, customer_text="", context=""):
     rejects them -> correction retry rewrites the whole reply.
     """
     text = re.sub(r"\*\*|__", "", _nfc(reply)).strip()
+    # "চেক।সেখান" — a danda glued to the next word hides two
+    # fragments as one sentence; separate them so validation
+    # and salvage can see (and drop) each fragment.
+    text = re.sub(r"([।!?])(?=[\u0980-\u09ff])", r"\1 ", text)
     text = _URL.sub("", text)
     text = re.sub(r"#\S+", "", text)
     # Identity claims -> agent wording (safe replacement).
@@ -531,12 +644,11 @@ def repair_reply(reply, customer_text="", context=""):
     # customer words/context wins; else keep the first title.
     _said = ((customer_text or "") + " " + (context or "")).lower()
     if "স্যার" in text and "ম্যাম" in text:
-        if any(m in _said for m in ("madam", "ma'am", "mam bolen",
-                "ম্যাম বলেন", "ম্যাম বলবেন", "ami meye", "আমি মেয়ে",
-                "apu bolen", "আপু বলেন")):
+        _want = _title_correction_ask(customer_text) or \
+            _title_correction_ask(_said)
+        if _want == "ম্যাম":
             text = text.replace("স্যার", "ম্যাম")
-        elif any(m in _said for m in ("sir bolen", "স্যার বলেন",
-                "স্যার বলবেন", "ami chele", "আমি ছেলে")):
+        elif _want == "স্যার":
             text = text.replace("ম্যাম", "স্যার")
         else:
             _first = "স্যার" if text.index("স্যার") < text.index("ম্যাম") \
@@ -572,6 +684,17 @@ def repair_reply(reply, customer_text="", context=""):
             r"(দুঃখিত|সরি)\s*(স্যার|ম্যাম)?\s*[,।]\s*",
             "", text).strip()
     text = re.sub(r"^(এবং|আর|কিন্তু|তবে)\s+", "", text)
+    # Exact duplicate sentence said twice (reference
+    # repetition): keep the first, drop the repeat whole —
+    # never cut inside a sentence.
+    _seen_s, _uniq = set(), []
+    for _s in _sentences(text):
+        _key = re.sub(r"\s+", " ", _s).strip(" ।!?")
+        if _key and _key in _seen_s:
+            continue
+        _seen_s.add(_key)
+        _uniq.append(_s)
+    text = " ".join(_uniq)
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"\s+([।,!?])", r"\1", text).strip(" ,")
     text = re.sub(r"^[,।!\s]+", "", text)
@@ -589,6 +712,19 @@ def _salvage_reply(reply, customer_text="", context=""):
     kept = []
     for sent in _sentences(text):
         if _incomplete_sentence(sent):
+            continue
+        # Blame / assumed-picture / repeated-reference
+        # sentences never go out, even in salvage.
+        if _title_correction_ask(customer_text) and \
+                _blames_customer(sent):
+            continue
+        if _assumes_picture(sent, customer_text, context):
+            continue
+        if sent.count("রেফারেন্স") >= 2 and \
+                any("রেফারেন্স" in k for k in kept):
+            continue
+        if "রেফারেন্স" in sent and \
+                sum(k.count("রেফারেন্স") for k in kept) >= 2:
             continue
         if _IDENTITY_CLAIM.search(sent) or _PHONE.search(sent):
             continue
@@ -617,6 +753,28 @@ def _salvage_reply(reply, customer_text="", context=""):
             continue
         kept.append(sent)
     out = " ".join(kept[:3]).strip()
+    # Office+work asked (voice transcript included): a generic
+    # sorry or office-only salvage is NOT an answer — complete
+    # it with the known fact, both parts, complete sentences.
+    if _office_work_ask(customer_text):
+        _core = ("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ। "
+                 "এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।")
+        if "মোহাম্মদপুর" in out and any(
+                w in out for w in ("রিসেলিং", "রেফারেন্স")):
+            return out
+        if "মোহাম্মদপুর" in out:
+            return out + " এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।"
+        _sorry = [s for s in kept if any(
+            w in s for w in ("দুঃখিত", "সরি"))]
+        if _sorry and _correction_ask(customer_text):
+            return _sorry[0] + " " + _core
+        return _core
+    # Title correction with only blame salvaged away: clean
+    # acknowledgement with that one title, never a stall.
+    _want = _title_correction_ask(customer_text)
+    if _want and not out:
+        return (f"ঠিক আছে, এখন থেকে {_want} বলেই ডাকব। "
+                "বলুন, কী জানতে চান?")
     return out if BANGLA_LETTER.search(out) else ""
 
 
@@ -1508,7 +1666,13 @@ def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, im
             "product price with no picture = complete sentence "
             "asking which exact one (picture/name/code), "
             "complete sentences only (never start with এবং, "
-            "never end mid-thought), only ONE of স্যার/ম্যাম "
+            "never end mid-thought or on জেনে/নম্বরটি/এখানে/"
+            "ভিজিট/চেক/সেখান — finish with the verb), "
+            "madam/sir correction = clean acknowledgement, "
+            "never blame the customer, correction = never "
+            "assume a picture unless one was mentioned, say "
+            "each fact once (no repeated reference point), "
+            "only ONE of স্যার/ম্যাম "
             "never both, assa bujsi = offer a next-step choice, "
             "bujlam na = the CUSTOMER did not understand so "
             "explain the previous point simply.")

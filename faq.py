@@ -229,7 +229,9 @@ def detect_intent(text, has_image=False):
                     "ঠিকানা", "location", "ki kaj", "কি কাজ",
                     "কী কাজ", "kaj koren", "কাজ করেন", "ki koren",
                     "কি করেন", "ekhane ki", "এখানে কি", "ache",
-                    "আছে", "apnara ki", "আপনারা কি")):
+                    "আছে", "apnara ki", "আপনারা কি", "ekhane",
+                    "এখানে", "ki hoy", "কি হয়", "কী হয়",
+                    "kaj ki", "কাজ কি", "apnara", "আপনারা")):
             return "office_help"
         if any(w in lowered for w in (
                 "vul reply", "bhul reply", "ভুল রিপ্লাই",
