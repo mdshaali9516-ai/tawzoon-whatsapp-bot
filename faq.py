@@ -208,6 +208,34 @@ def detect_intent(text, has_image=False):
             any(w in lowered for w in ("ki ki", "কি কি", "কী কী", "ache", "আছে", "dekhe", "দেখে")):
         return "products_work"
 
+    # Office ask / scolding / outside topic must never be
+    # hijacked by "ki kaj"/"kivabe" into a reselling pitch
+    # (live office-voice fail, 15 Dec). Explicit join/start
+    # still falls through to the work intents below.
+    _join = any(w in lowered for w in (
+        "kaj korte chai", "কাজ করতে চাই", "join korte", "যোগ দিতে",
+        "shuru korte", "শুরু করতে", "account khul", "অ্যাকাউন্ট খুল",
+        "office e giye kaj", "অফিসে গিয়ে কাজ"))
+    if lowered and not _join:
+        if any(w in lowered for w in ("office", "অফিস", "ofis")) and \
+                any(w in lowered for w in (
+                    "kothay", "কোথায়", "কই", "koi", "address",
+                    "ঠিকানা", "location", "ki kaj", "কি কাজ",
+                    "কী কাজ", "kaj koren", "কাজ করেন", "ki koren",
+                    "কি করেন", "ekhane ki", "এখানে কি", "ache",
+                    "আছে", "apnara ki", "আপনারা কি")):
+            return "office_help"
+        if any(w in lowered for w in (
+                "vul reply", "bhul reply", "ভুল রিপ্লাই",
+                "faltu service", "baje service", "ফালতু সার্ভিস",
+                "বাজে সার্ভিস", "tumi vul", "তুমি ভুল")):
+            return "complaint_scold"
+        if any(w in lowered for w in (
+                "weather", "abhawa", "আবহাওয়া", "brishti", "বৃষ্টি",
+                "khela", "খেলা", "cricket", "ক্রিকেট", "football",
+                "ফুটবল", "score", "স্কোর")):
+            return "outside_topic"
+
     if lowered:
         for intent, keywords in _INTENT_KEYWORDS:
             for word in keywords:
@@ -456,6 +484,20 @@ _REPLIES = {
         "সমস্যা থাকলে অবশ্যই জানাবেন, আমরা হেল্প করার চেষ্টা করবো।"
     ),
     "emergency": HANDOFF_REPLY,
+    "office_help": (
+        "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ। এখানে মূলত "
+        "রিসেলিংয়ের কাজ হয় — প্রোডাক্ট শেয়ার করে অর্ডার নেওয়া, "
+        "আর রেফারেন্সে কেউ যোগ দিলে রেফারেন্স ইনকামও হয়।"
+    ),
+    "complaint_scold": (
+        "দুঃখিত, ভুল রিপ্লাই দিয়ে ফেলেছিলাম — ওটা বাদ দিন। "
+        "আপনি যেটা জানতে চাইছিলেন, সেটা বললেই ঠিক করে "
+        "জানিয়ে দিচ্ছি।"
+    ),
+    "outside_topic": (
+        "ওই খবরটা এই মুহূর্তে আমার কাছে ঠিকভাবে নাই, ভুলভাল "
+        "বলতে চাই না।"
+    ),
     "unknown": "কথাটা আরেকটু পরিষ্কার করে বলবেন? কোন বিষয়ে জানতে চাচ্ছেন সেটা বললেই ঠিকভাবে বুঝিয়ে দিচ্ছি।",
 }
 

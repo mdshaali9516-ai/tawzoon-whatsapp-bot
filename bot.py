@@ -427,7 +427,8 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         reply = reply.rstrip()
     if intent in ("kaj_reseller", "moderator", "salary", "money",
                   "team", "reference", "products_work") \
-            and not is_availability_question(text):
+            and not is_availability_question(text) \
+            and not _no_pitch(text):
         if LINKS_BLOCK not in reply:
             reply = re.sub(r"https?://\S+", "", reply)
             reply = re.sub(r"\n*প্রথমে অ্যাপ.*", "", reply, flags=re.S).strip() + "\n\n" + LINKS_BLOCK
@@ -845,7 +846,22 @@ def _is_pure(text, phrases):
     return not rest.strip()
 
 
-def _with_links(reply, intent):
+def _with_links(reply, intent, text=""):
+    if _no_pitch(text):
+        # Office/scolding/correction/outside: strip any pitch
+        # links the AI/fallback tried to add; answer stands.
+        reply = re.sub(r"\n*প্রথমে অ্যাপ.*", "", reply, flags=re.S)
+        reply = "\n".join(ln for ln in reply.splitlines()
+                          if not any(x in ln for x in (
+                              "tawzoon.ai.studio/download",
+                              "tawzoon.ai.studio/register",
+                              "youtube.com/shorts"))).strip()
+        # The asked section's own link still goes (dashboard,
+        # orders...) — only work/pitch links are stripped.
+        for link in _INTENT_LINKS.get(intent, []):
+            if link not in reply:
+                reply = reply.rstrip() + "\n" + link
+        return reply
     if intent in _WORK_LINK_INTENTS:
         if LINKS_BLOCK in reply:
             return reply
@@ -880,28 +896,20 @@ def _apply_overrides(text, reply, context=""):
 আপাতত এই চ্যানেলে যোগ দিন, সব ধরনের আপডেট পেয়ে যাবেন:
 https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
         return reply
-    if ("office" in low or "অফিস" in text) and any(
-            w in low for w in ("kothay", "কোথায়", "address", "ঠিকানা",
-                               "ache", "আছে", "location", "লোকেশন")):
-        # Combined ask ("office kothay, ekhane ki kaj koren"):
-        # answer BOTH parts — replacing the whole reply with
-        # office-only was a live false reply (15 Dec).
-        if any(w in low for w in ("ki kaj", "কি কাজ", "কী কাজ",
-                "kaj koren", "কাজ করেন", "kaj koro", "কাজ করো",
-                "ekhane ki", "এখানে কি", "এখানে কী", "ki koren",
-                "কি করেন", "resell", "রিসেল")):
-            reply = ("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ। "
-                     "এখানে মূলত রিসেলিংয়ের কাজ হয় — প্রোডাক্ট "
-                     "শেয়ার করে অর্ডার নেওয়া, আর রেফারেন্সে কেউ "
-                     "যোগ দিলে রেফারেন্স ইনকামও হয়।")
+    _office = _office_reply(text, context)
+    if _office:
+        # Combined ask: answer BOTH parts, never a pitch.
+        # A pitch/generic reply is replaced outright; a real
+        # answer to a second topic is kept and office added.
+        _pitch = any(m in reply for m in (
+            "tawzoon.ai.studio/download", "tawzoon.ai.studio/register",
+            "youtube.com/shorts", "রিসেলিং করে আয়",
+            "রিসেলিং কাজ সম্পর্কে")) or \
+            any(m in reply for m in _GENERIC_CLARIFY)
+        if _pitch or len(reply.strip()) < 40:
+            reply = _office
         elif "মোহাম্মদপুর" not in reply:
-            # Single office ask: keep any real answer already
-            # there, just make sure the office fact is present.
-            reply = ("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।"
-                     if len(reply.strip()) < 40 or
-                     any(m in reply for m in _GENERIC_CLARIFY)
-                     else reply.rstrip() +
-                     " আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।")
+            reply = reply.rstrip() + " " + _office
     elif ("pai nai" in low or "পাই নাই" in text) and (
             _is_pure(text, ("pai nai", "পাই নাই", "link", "লিংক"))
             or "link" in low or "লিংক" in text
@@ -1017,6 +1025,9 @@ _CORRECTION_MARKERS = (
     "bujho nai", "bujhla na", "বুঝো নাই", "বুঝলা না",
     "bangla bujho na", "বাংলা বুঝো না", "kotha bujho na",
     "কথা বুঝো না", "ulta palta", "উল্টা পাল্টা", "ultapalta",
+    "vul reply", "bhul reply", "ভুল রিপ্লাই", "vul uttor",
+    "bhul uttor", "ভুল উত্তর", "reply diso", "রিপ্লাই দিছো",
+    "reply dila", "রিপ্লাই দিলা", "ki reply", "কি রিপ্লাই",
 )
 def _is_correction(text):
     low = (text or "").lower()
@@ -1058,13 +1069,10 @@ def _correction_reply(text, context=""):
         return None
     low = (text or "").lower()
     sorry = _sorry_prefix(text, context)
-    if any(w in low for w in ("office", "অফিস")):
-        if any(w in low for w in ("ki kaj", "কি কাজ", "kaj koren",
-                "কাজ করেন", "ekhane ki", "এখানে কি")):
-            return (sorry + "আমাদের অফিস মোহাম্মদপুর, ঢাকা, "
-                    "বাংলাদেশ। এখানে রিসেলিংয়ের কাজ হয় — "
-                    "প্রোডাক্ট শেয়ার করে অর্ডার নেওয়া, আর "
-                    "রেফারেন্স ইনকামও আছে।")
+    if any(w in low for w in ("office", "অফিস", "ofis")):
+        office = _office_reply(text, context)
+        if office:
+            return sorry + office
         return sorry + "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।"
     if any(w in low for w in ("product", "প্রোডাক্ট", "dam", "দাম",
             "price", "hoodie", "হুডি", "ache", "আছে", "kinbo",
@@ -1085,6 +1093,160 @@ def _ensure_sorry(reply, text, context=""):
     if any(w in reply for w in ("দুঃখিত", "সরি", "sorry")):
         return reply
     return _sorry_prefix(text, context) + reply.lstrip()
+
+# --- Office / scolding / outside-topic (Sha Ali A-Z, 15 Dec
+# 17:25: follow EVERY word; office voice got a reselling pitch
+# because the transcript wording missed the narrow gate and
+# "ki kaj" hijacked it into kaj_reseller. These route BEFORE
+# intent/AI, so no pitch is ever generated for them. ---
+_OFFICE_WORDS = ("office", "অফিস", "ofis")
+_OFFICE_LOCATION = ("kothay", "kothai", "কোথায়", "কই", "koi",
+                    "address", "ঠিকানা", "location", "লোকেশন",
+                    "kon jaygay", "কোন জায়গায়", "jayga", "জায়গা",
+                    "ache", "আছে", "ase", "আসে", "khane", "খানে",
+                    "mohammadpur", "মোহাম্মদপুর")
+_OFFICE_WORK = ("ki kaj", "কি কাজ", "কী কাজ", "kaj koren",
+                "কাজ করেন", "kaj koro", "কাজ করো", "kaj kore",
+                "কাজ করে", "kaj hoy", "কাজ হয়", "ki koren",
+                "কি করেন", "কী করেন", "ki koro", "কি করো",
+                "ekhane ki", "এখানে কি", "এখানে কী", "apnara ki",
+                "আপনারা কি", "আপনারা কী", "kaj ki", "কাজ কি",
+                "কাজ কী", "kajta ki", "কাজটা কি", "ki dhoroner kaj",
+                "কি ধরনের কাজ", "resell", "রিসেল", "kaj niye",
+                "কাজ নিয়ে")
+_EXPLICIT_JOIN = ("kaj korte chai", "কাজ করতে চাই", "kaj chai",
+                  "কাজ চাই", "join korte", "join korbo", "যোগ দিতে",
+                  "যোগ দিব", "shuru korte", "শুরু করতে",
+                  "kivabe shuru", "কিভাবে শুরু", "কীভাবে শুরু",
+                  "account khul", "অ্যাকাউন্ট খুল", "register",
+                  "রেজিস্ট্রেশন", "download", "ডাউনলোড",
+                  "link den", "link din", "লিংক দেন", "লিংক দিন",
+                  "office e giye kaj", "অফিসে গিয়ে কাজ",
+                  "office theke kaj", "অফিস থেকে কাজ",
+                  "kaj shuru", "কাজ শুরু", "reseller hote",
+                  "রিসেলার হতে")
+_OTHER_TOPIC = ("balance", "ব্যালেন্স", "order", "অর্ডার", "dam",
+                "দাম", "product", "প্রোডাক্ট", "dashboard",
+                "ড্যাশবোর্ড", "withdraw", "উত্তোলন", "delivery",
+                "ডেলিভারি", "hoodie", "হুডি", "price", "cart",
+                "কার্ট", "login", "লগইন", "password", "পাসওয়ার্ড")
+
+def _explicit_join(text):
+    low = (text or "").lower()
+    return any(w in low for w in _EXPLICIT_JOIN)
+
+def _office_ask(text):
+    """'both' / 'office' / None. Any office mention with a
+    location or work cue, in any Bangla/Banglish wording a
+    voice transcript may produce — unless they explicitly
+    want to join/start (then work links are correct)."""
+    low = (text or "").lower()
+    if not any(w in low for w in _OFFICE_WORDS):
+        return None
+    if _explicit_join(text):
+        return None
+    if any(w in low for w in _OFFICE_WORK):
+        return "both"
+    if any(w in low for w in _OFFICE_LOCATION):
+        return "office"
+    return None
+
+_OFFICE_BOTH = (
+    "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ। এখানে মূলত "
+    "রিসেলিংয়ের কাজ হয় — প্রোডাক্ট শেয়ার করে অর্ডার নেওয়া, "
+    "আর রেফারেন্সে কেউ যোগ দিলে রেফারেন্স ইনকামও হয়।",
+    "অফিসটা মোহাম্মদপুর, ঢাকা, বাংলাদেশে। এখান থেকে "
+    "রিসেলিংয়ের কাজটাই চলে — প্রোডাক্ট শেয়ার করে অর্ডার "
+    "নেওয়া, সাথে রেফারেন্স ইনকামও আছে।",
+    "মোহাম্মদপুর, ঢাকা, বাংলাদেশ — ওখানেই আমাদের অফিস। "
+    "কাজ বলতে রিসেলিং আর রেফারেন্স ইনকাম, এই দুইটাই "
+    "এখানে চলে।",
+)
+_OFFICE_ONLY = (
+    "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।",
+    "অফিসটা মোহাম্মদপুর, ঢাকা, বাংলাদেশে।",
+)
+
+def _office_reply(text, context=""):
+    kind = _office_ask(text)
+    if not kind:
+        return None
+    # Vary the wording on repeat asks — never the same saved
+    # line twice in one conversation.
+    seen = (context or "").count("মোহাম্মদপুর")
+    variants = _OFFICE_BOTH if kind == "both" else _OFFICE_ONLY
+    return variants[seen % len(variants)]
+
+_SCOLD_MARKERS = ("vul reply", "bhul reply", "ভুল রিপ্লাই",
+                  "vul uttor", "bhul uttor", "ভুল উত্তর",
+                  "ulta palta reply", "উল্টা পাল্টা রিপ্লাই",
+                  "ki reply diso", "কি রিপ্লাই দিছো",
+                  "faltu service", "ফালতু সার্ভিস",
+                  "baje service", "বাজে সার্ভিস",
+                  "service kharap", "সার্ভিস খারাপ",
+                  "service faltu", "service baje",
+                  "tumi vul", "তুমি ভুল", "apni vul",
+                  "ekdom faltu", "একদম ফালতু")
+def _is_scolding(text):
+    low = (text or "").lower()
+    return any(w in low for w in _SCOLD_MARKERS)
+
+def _scolding_reply(text, context=""):
+    """Customer scolds us: understand, specific sorry, then
+    correct — in their topic. No pitch, no links, no repeat."""
+    if not _is_scolding(text):
+        return None
+    office = _office_reply(text, context)
+    if office:
+        return "দুঃখিত, ভুল রিপ্লাই দিয়ে ফেলেছিলাম। " + office
+    low = (text or "").lower()
+    if any(w in low for w in ("product", "প্রোডাক্ট", "dam",
+            "দাম", "hoodie", "হুডি", "price")):
+        return ("দুঃখিত, ভুল রিপ্লাই দিয়ে ফেলেছিলাম — ওটা বাদ "
+                "দিন। " + _unidentified_product_ask(
+                    "dam" if any(w in low for w in
+                    ("dam", "দাম", "price")) else "ache"))
+    seen = (context or "").count("ভুল রিপ্লাই দিয়ে ফেলেছিলাম")
+    variants = (
+        "দুঃখিত, ভুল রিপ্লাই দিয়ে ফেলেছিলাম — ওটা বাদ দিন। "
+        + _topic_ask(text, context),
+        "সরি, আগের উত্তরটা ঠিক হয় নাই। ঠিক করে বলছি — "
+        + _topic_ask(text, context),
+    )
+    return variants[seen % len(variants)]
+
+_OUTSIDE_WEATHER = ("weather", "abhawa", "আবহাওয়া", "brishti",
+                    "বৃষ্টি", "rod uthbe", "রোদ উঠবে", "gorom porbe",
+                    "গরম পড়বে", "thanda porbe", "ঠান্ডা পড়বে")
+_OUTSIDE_KHELA = ("khela", "খেলা", "cricket", "ক্রিকেট",
+                  "football", "ফুটবল", "match", "ম্যাচ", "score",
+                  "স্কোর", "bangladesh jitbe", "বাংলাদেশ জিতবে")
+def _outside_reply(text, context=""):
+    """Outside-TawZoon talk stays in that topic: honest, no
+    invented live weather/score, never dragged to a pitch.
+    Other outside topics go to the AI (prompt + validation
+    enforce the same rule there)."""
+    low = (text or "").lower()
+    if _explicit_join(text) or any(w in low for w in _OTHER_TOPIC):
+        return None
+    if any(w in low for w in _OUTSIDE_WEATHER):
+        return ("আজকের আবহাওয়ার ঠিক খবরটা এই মুহূর্তে আমার কাছে "
+                "নাই, ভুলভাল বলতে চাই না। বাইরে বের হলে ছাতাটা "
+                "সাথে রাখলে নিশ্চিন্ত থাকতে পারবেন।")
+    if any(w in low for w in _OUTSIDE_KHELA):
+        return ("খেলার লাইভ খবরটা এই মুহূর্তে আমার কাছে নাই, "
+                "ভুল স্কোর বলতে চাই না। কোন খেলার কথা বলছেন — "
+                "ক্রিকেট, না ফুটবল?")
+    return None
+
+def _no_pitch(text):
+    """True when work links/pitch must never be appended:
+    office ask, scolding, correction, outside topic — unless
+    the customer explicitly wants to join/start."""
+    if _explicit_join(text):
+        return False
+    return bool(_office_ask(text) or _is_scolding(text)
+                or _is_correction(text) or _outside_reply(text))
 
 def _frustration_reply(text, context=""):
     kind = _frustration_kind(text)
@@ -1131,6 +1293,20 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
         _fr = _frustration_reply(text, context)
         if _fr:
             return _fr
+        _sc = _scolding_reply(text, context)
+        if _sc:
+            return _sc
+        # Office ask routes before intent/AI: "ki kaj" must
+        # never hijack it into a reselling pitch. A second
+        # topic in the same message goes to AI + override
+        # merge so both parts still get answered.
+        if not any(w in (text or "").lower() for w in _OTHER_TOPIC):
+            _of = _office_reply(text, context)
+            if _of:
+                return _of
+            _out = _outside_reply(text, context)
+            if _out:
+                return _out
     product_reply = find_product_reply(
         text, has_image=has_image, image_bytes=image_bytes,
         image_mime=image_mime)
@@ -1178,7 +1354,7 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
     if reply:
         print(f"Answered by {provider} (intent={intent}).", flush=True)
         return _ensure_sorry(
-            _with_links(_de_generic(reply, text, context), intent),
+            _with_links(_de_generic(reply, text, context), intent, text),
             text, context)
     print(f"AI unavailable, FAQ fallback (intent={intent}).")
     if intent == "unknown" and any(
@@ -1192,7 +1368,7 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
         fallback = intent_reply(intent) if intent != "unknown" \
             else faq_reply(text, has_image=has_image)
     return _ensure_sorry(
-        _with_links(_de_generic(fallback, text, context), intent),
+        _with_links(_de_generic(fallback, text, context), intent, text),
         text, context)
 
 

@@ -754,5 +754,65 @@ check("exact product address varied no fixed hello",
       not any(x.startswith("হ্যালো স্যার") for x in _prod)
       and all("SKU-34375" in x and "780" in x for x in _prod),_prod)
 
+# --- A-Z: office voice variants / outside / scolding (15 Dec
+# 17:25: follow every word, no pitch hijack, no saved repeats) ---
+bot.get_ai_reply=lambda *a,**k:(None,None)
+_office_variants=[
+ "apnader office ta koi, apnara ki kaj koren ekhane",
+ "office kothay ar ekhane ki kaj koren",
+ "আপনাদের অফিস কোথায়, ওখানে কি কাজ হয়",
+ "apnader office e ki kaj hoy",
+ "office er address ki, apnara ki koren",
+ "অফিসটা কোন জায়গায়, এখানে কী কাজ করেন",
+]
+for _i,_txt in enumerate(_office_variants):
+    r=send(payload(_txt,wa=f"8801700010{_i:03d}",name="Rahim"))
+    check(f"office variant {_i} both no pitch",r
+          and "মোহাম্মদপুর" in r[0][1] and "রিসেলিং" in r[0][1]
+          and "download" not in r[0][1] and "register" not in r[0][1]
+          and "youtube.com/shorts" not in r[0][1],r)
+# repeat office ask: wording varies, never same saved line
+_r1=send(payload("apnader office kothay, ekhane ki kaj koren",wa="8801700010100",name="Rahim"))
+_r2=send(payload("office ta koi, ki kaj koren apnara",wa="8801700010100",name="Rahim"))
+check("office repeat wording varied",_r1 and _r2
+      and _r1[0][1]!=_r2[0][1]
+      and "মোহাম্মদপুর" in _r2[0][1],(_r1,_r2))
+# outside topic: honest, in-topic, no pitch/invented live fact
+r=send(payload("ajke weather kemon hobe, brishti hobe naki",wa="8801700010200",name="Rahim"))
+check("outside weather honest no pitch",r and "আবহাওয়া" in r[0][1]
+      and "নাই" in r[0][1] and "রিসেলিং" not in r[0][1]
+      and "download" not in r[0][1],r)
+r=send(payload("ajke khela ki hobe, bangladesh jitbe naki",wa="8801700010201",name="Rahim"))
+check("outside khela honest no pitch",r and "খেলা" in r[0][1]
+      and "ভুল স্কোর" in r[0][1] and "রিসেলিং" not in r[0][1]
+      and "download" not in r[0][1],r)
+check("ai pitch rejected on outside topic",
+      not ai.validate_reply("রিসেলিং করে আয় করতে পারবেন।",
+          "ajke weather kemon","customer: kaj korte chai"),"")
+check("ai pitch rejected on office ask",
+      not ai.validate_reply("রিসেলিং করে আয় করতে পারবেন, অ্যাপটা ডাউনলোড করুন।",
+          "office kothay ki kaj koren",""),"")
+# scolding: specific sorry, correct, no pitch/repeat clarify
+r=send(payload("tumi vul reply diso, faltu service",wa="8801700010300",name="Rahim"))
+check("scolding sorry specific no pitch",r and "দুঃখিত" in r[0][1]
+      and "ভুল রিপ্লাই" in r[0][1] and "download" not in r[0][1]
+      and "রিসেলিং করে আয়" not in r[0][1]
+      and "পরিষ্কার করে বলবেন" not in r[0][1],r)
+r=send(payload("tumi vul reply diso, ami office kothay bolsilam",wa="8801700010301",name="Rahim"))
+check("scolding + office corrected",r and "দুঃখিত" in r[0][1]
+      and "মোহাম্মদপুর" in r[0][1] and "download" not in r[0][1],r)
+check("ai scolding without sorry rejected",
+      not ai.validate_reply("কোন বিষয়টা জানতে চান?",
+          "tumi vul reply diso, faltu service",""),"")
+# explicit join/start still gets links exactly once
+r=send(payload("ami join korte chai, kivabe shuru korbo",wa="8801700010400",name="Rahim"))
+check("explicit join links once",r
+      and r[0][1].count("tawzoon.ai.studio/download")==1
+      and r[0][1].count("tawzoon.ai.studio/register")==1
+      and "youtube.com/shorts" in r[0][1],r)
+r=send(payload("office e giye kaj korte chai",wa="8801700010401",name="Rahim"))
+check("office join explicit still links",r
+      and "tawzoon.ai.studio/download" in r[0][1],r)
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

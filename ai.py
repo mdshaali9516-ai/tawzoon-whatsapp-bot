@@ -52,7 +52,7 @@ BEFORE WRITING, SILENTLY UNDERSTAND (never show this thinking):
 2. What is their feeling — confused, angry, sad, in a hurry, happy? Match it: empathy first for a complaint, calm clarity for confusion, no cheerful pitch to an unhappy person.
 3. What do earlier turns, the memory summary and the photo already establish? Organise their messy words in your mind first; remember topic and corrections across turns. Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
 4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply.
-5. Answer THAT point first, in your own natural Bangla words, 1-3 short sentences. No pitch, no work/reselling mention, no links unless they clearly asked about work/income or starting. A greeting alone gets a greeting back and "how can I help" — nothing else. An outside-TawZoon question (sura, joke, general knowledge) gets only its answer; never invent live weather. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
+5. Answer THAT point first, in your own natural Bangla words, 1-3 short sentences. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A greeting alone gets a greeting back and "how can I help" — nothing else. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
 6. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear — ONCE only. Short negative/frustration words ("na", "kichu na", "faltu", "baje", "jotosob", "dhur") mean acknowledge their feeling/refusal like a human, ask one specific help question from context, then vary — NEVER repeat the same generic clarifying line ("kothata arektu porishkar kore bolben") again. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
 Style examples (learn the fit, never copy):
 - "order ta 3 din dhore ashe nai, birokto lagtese" -> empathy + ask order detail to check, no pitch.
@@ -146,13 +146,31 @@ def validate_reply(reply, customer_text="", context=""):
     if any(x in lowered for x in ("tawzoon.ai.studio/download",
             "tawzoon.ai.studio/register", "youtube.com/shorts")):
         return False
-    # No reselling pitch unless the customer actually raised
-    # work/income/starting (in this message or the context).
+    # No reselling pitch unless THIS message explicitly asks
+    # to join/start work. Mentioning kaj/office, scolding us,
+    # or outside-topic talk (weather/khela) is never a pitch
+    # opening — earlier context raising work does not licence
+    # pitching a new topic either (short follow-ups excepted).
     cust_ctx = " ".join(ln for ln in context.splitlines()
                         if ln.startswith("customer:"))
     raised = (customer_text + " " + cust_ctx).lower()
+    low_now = (customer_text or "").lower()
+    _join_now = any(w in low_now for w in (
+        "kaj korte chai", "কাজ করতে চাই", "kaj chai", "কাজ চাই",
+        "join", "যোগ দি", "shuru korte", "শুরু করতে",
+        "kivabe shuru", "কিভাবে শুরু", "account khul",
+        "অ্যাকাউন্ট খুল", "register", "রেজিস্ট্রেশন", "download",
+        "ডাউনলোড", "link den", "link din", "লিংক দেন",
+        "reseller hote", "রিসেলার হতে", "kaj shuru", "কাজ শুরু",
+        "income korte", "ইনকাম করতে", "moderator", "মডারেটর",
+        "salary", "বেতন", "chakri", "চাকরি"))
+    _short_followup = len(low_now.split()) <= 3 and \
+        any(w in low_now for w in ("tarpor", "তারপর", "hmm", "হুম",
+            "link", "লিংক", "ji", "জি", "ha", "হ্যাঁ", "ok",
+            "acha", "আচ্ছা", "den", "দেন", "din", "দিন")) and \
+        any(w in raised for w in _WORK_WORDS)
     if any(p in reply for p in _PITCH_MARKERS) and \
-            not any(w in raised for w in _WORK_WORDS):
+            not (_join_now or _short_followup):
         return False
     # Generic non-answers are ulta-palta replies — reject so the
     # next slot / deterministic fallback answers instead.
@@ -175,12 +193,18 @@ def validate_reply(reply, customer_text="", context=""):
     low_c = (customer_text or "").lower()
     if any(m in low_c for m in ("bhul bujh", "vul bujh", "ভুল বুঝ",
             "na bhai", "না ভাই", "oita na", "ami bolchi",
-            "আমি বলছি", "bujho nai", "বুঝো নাই")) and not any(
+            "আমি বলছি", "bujho nai", "বুঝো নাই", "vul reply",
+            "bhul reply", "ভুল রিপ্লাই", "faltu service",
+            "baje service", "ফালতু সার্ভিস", "tumi vul",
+            "তুমি ভুল")) and not any(
             w in reply for w in ("দুঃখিত", "সরি", "sorry")):
-        return False  # correction without a specific sorry
-    if ("office" in low_c or "অফিস" in customer_text) and any(
-            w in low_c for w in ("ki kaj", "কি কাজ", "kaj koren",
-            "কাজ করেন", "ekhane ki", "এখানে কি")):
+        return False  # correction/scolding without a specific sorry
+    if any(w in low_c for w in ("office", "অফিস", "ofis")) and any(
+            w in low_c for w in ("ki kaj", "কি কাজ", "কী কাজ",
+            "kaj koren", "কাজ করেন", "kaj koro", "কাজ করো",
+            "kaj hoy", "কাজ হয়", "ki koren", "কি করেন",
+            "ekhane ki", "এখানে কি", "এখানে কী", "apnara ki",
+            "আপনারা কি", "kaj ki", "কাজ কি", "resell", "রিসেল")):
         if "মোহাম্মদপুর" not in reply or not any(
                 w in reply for w in ("রিসেলিং", "রেফারেন্স", "টিম")):
             return False  # combined ask must answer both parts
