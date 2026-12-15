@@ -1947,5 +1947,86 @@ check("regression caption SKU exact selling price only",
       r and "SKU-32633" in r[0][1] and "800" in r[0][1]
       and "941" not in r[0][1] and "?product=SKU-32633" in r[0][1], r)
 
+# --- OCR eyes: same quota failover as conversation (15 Dec logs:
+# OCR only tried gemini-3.8-flash/flash-latest 429, never lite) ---
+_orig_slots4,_orig_gem4=ai.provider_slots,ai._ask_gemini
+ai.provider_slots=lambda:[("Gemini#1","gemini","k1","","gemini-3.8-flash"),
+    ("Gemini#2","gemini","k2","","gemini-3.8-flash")]
+_text_json=('{"kind":"text","sku":"","name":"","ambiguous":false,'
+    '"candidates":[],"visible_text":"Tamanna: kaj korte agrohi"}')
+ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear()
+_tried=[]
+def _ocr_quota(key,model,msg,*a,**k):
+    _tried.append((key,model))
+    if model in ("gemini-3.8-flash","gemini-flash-latest"):
+        ai._record_status("gemini",key,model,429); return None
+    return _text_json
+ai._ask_gemini=_ocr_quota
+_info=ai.extract_screenshot_product_info(
+    image_bytes=_buf.getvalue(),image_mime="image/jpeg",
+    caption="ki product ache?")
+check("ocr 429 dead models fail over to lite, reads text screenshot",
+      _info.get("kind")=="text" and "agrohi" in _info.get("visible_text","")
+      and any("lite" in m for _k,m in _tried)
+      and _tried.count(("k1","gemini-3.8-flash"))==1
+      and _tried.count(("k2","gemini-flash-latest"))==1,(_info,_tried))
+check("ocr 429 slots enter cooldown",
+      ai._in_cooldown(("Gemini#1","gemini","k1","","gemini-3.8-flash"))
+      and ai._in_cooldown(("Gemini#2","gemini","k2","","gemini-flash-latest")),
+      _tried)
+_tried.clear()
+_info=ai.extract_screenshot_product_info(
+    image_bytes=_buf.getvalue(),image_mime="image/jpeg",
+    caption="ki product ache?")
+check("ocr cooled dead slots never retried next screenshot",
+      _info.get("kind")=="text"
+      and ("k1","gemini-3.8-flash") not in _tried
+      and ("k2","gemini-flash-latest") not in _tried,(_info,_tried))
+# whole first diagonal wave dead -> untried rest wave reads it
+ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear(); _tried.clear()
+_diag={("k1","gemini-3.8-flash"),("k2","gemini-3.5-flash-lite"),
+       ("k1","gemini-flash-lite-latest"),("k2","gemini-flash-latest")}
+def _ocr_rest(key,model,msg,*a,**k):
+    _tried.append((key,model))
+    if (key,model) in _diag or "lite" not in model:
+        ai._record_status("gemini",key,model,429); return None
+    return _text_json
+ai._ask_gemini=_ocr_rest
+_info=ai.extract_screenshot_product_info(
+    image_bytes=_buf.getvalue(),image_mime="image/jpeg",caption="eta ki?")
+check("ocr first wave all 429, rest lite wave reads screenshot",
+      _info.get("kind")=="text" and ("k1","gemini-3.5-flash-lite") in _tried
+      and all(_tried.count(c)==1 for c in _diag),(_info,_tried))
+# crop retry: untried fresh slots, dead combos not retried
+ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear(); _tried.clear()
+_full=_buf.getvalue()
+def _ocr_crop(key,model,msg,*a,**k):
+    _tried.append((key,model))
+    if model in ("gemini-3.8-flash","gemini-flash-latest"):
+        ai._record_status("gemini",key,model,429); return None
+    if k.get("image_bytes")==_full:
+        return ('{"kind":"product","sku":"","name":"",'
+                '"ambiguous":false,"candidates":[]}')
+    return ('{"kind":"product","sku":"34375","name":"",'
+            '"ambiguous":false,"candidates":[]}')
+ai._ask_gemini=_ocr_crop
+_info=ai.extract_screenshot_product_info(
+    image_bytes=_full,image_mime="image/jpeg",caption="ata ase")
+check("ocr crop retry fresh lite finds SKU, dead not retried",
+      _info.get("sku")=="34375"
+      and _tried.count(("k1","gemini-3.8-flash"))==1
+      and _tried.count(("k2","gemini-flash-latest"))==1,(_info,_tried))
+# every Gemini slot cooled down -> OCR tries none of them
+ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear(); _tried.clear()
+for _s in ai._expanded_slots(ai.provider_slots()):
+    ai._SLOT_COOLDOWN[(_s[0],_s[1],ai._key_fp(_s[2]),_s[4])]=time.time()+1800
+ai._ask_gemini=lambda key,model,msg,*a,**k:(_tried.append((key,model)),_text_json)[1]
+_info=ai.extract_screenshot_product_info(
+    image_bytes=_full,image_mime="image/jpeg",caption="eta ki?")
+check("ocr all slots in cooldown tries none, returns empty",
+      _info=={} and not _tried,(_info,_tried))
+ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear()
+ai.provider_slots,ai._ask_gemini=_orig_slots4,_orig_gem4
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

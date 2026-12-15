@@ -1176,38 +1176,58 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
                                     caption="", image_url=None):
     """Vision OCR -> parse_screenshot_extraction.
 
-    Round 3: Gemini slots race in parallel on the full image
-    (sequential 25s x keys could stall/quota-fail live); if no
-    SKU/name/candidates come back, enlarged text-band crops are
-    retried on an alternate model. Returns {} only when every
-    vision attempt fails — caller then uses visual/category
-    search. Visible text only; claim needs exact catalog match.
+    Gemini vision uses the SAME quota failover as conversation
+    replies: _expanded_slots() puts the lite models in the first
+    parallel wave, 429 slots enter cooldown and are skipped, and
+    a dead (key, model) is never retried. If no SKU/name/
+    candidates come back, enlarged text-band crops are retried
+    on fresh/untried slots. Returns {} only when every vision
+    attempt fails — caller then uses visual/category search.
+    Visible text only; claim needs exact catalog match.
     """
     if not image_bytes and not image_url:
         return {}
     message = ("Read this customer image/screenshot and return the JSON."
                + (f" Customer caption: {caption}" if caption else ""))
     slots = provider_slots()
-    gemini = [s for s in slots if s[1] == "gemini"]
+    # Gemini-only expansion here: other vision providers remain
+    # the final fallback below, exactly as before. The product
+    # visual search itself is untouched by this routing.
+    candidates = _expanded_slots(
+        [s for s in slots if s[1] == "gemini"])
     variants = _ocr_image_variants(image_bytes, image_mime) \
         if image_bytes else [(None, None)]
+    attempted = set()
 
-    def run_round(img_bytes, img_mime, model_override=None, limit=4):
+    def _ident(slot):
+        return (slot[1], _key_fp(slot[2]), slot[4])
+
+    def run_round(img_bytes, img_mime, limit=4, allow_reuse=False):
         from concurrent.futures import ThreadPoolExecutor, as_completed
-        use = gemini[:limit]
+        fresh = [s for s in candidates if not _in_cooldown(s)]
+        ordered = [s for s in fresh if _ident(s) not in attempted]
+        if allow_reuse:
+            # A crop is a different image, so a slot that merely
+            # read no SKU/name may look again — but only after
+            # untried slots, and never one in 429 cooldown.
+            ordered += [s for s in fresh if _ident(s) in attempted]
+        use = ordered[:limit]
         if not use:
             return []
+        attempted.update(_ident(s) for s in use)
         def ask(slot):
             name, _k, key, _u, model = slot
-            reply = _ask_gemini(key, model_override or model, message,
+            reply = _ask_gemini(key, model, message,
                                 image_url=image_url if not img_bytes else None,
                                 image_bytes=img_bytes, image_mime=img_mime,
                                 system_prompt=EXTRACT_PROMPT,
                                 temperature=0, timeout=18,
                                 max_tokens=1200, json_mode=True)
+            if not reply and _last_status("gemini", key, model) == 429:
+                _mark_cooldown(slot)
             info = parse_screenshot_extraction(reply)
             if not info:
-                print(f"Screenshot OCR {name}: no usable JSON "
+                print(f"Screenshot OCR {name}/{model}: no usable JSON "
                       f"({str(reply)[:100]!r})", flush=True)
             return info
         infos = []
@@ -1229,6 +1249,13 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
         return infos
 
     info = _merge_ocr(run_round(variants[0][0], variants[0][1]))
+    if not info:
+        # First wave produced nothing usable (e.g. every slot in
+        # it 429'd): one failover wave of untried fresh slots on
+        # the full image, same as conversation replies. Dead
+        # slots are in cooldown now and cannot be retried.
+        info = _merge_ocr(run_round(variants[0][0], variants[0][1],
+                                    limit=6))
     if info.get("sku") or info.get("name"):
         return info
     if info.get("kind") in ("text", "app_ui", "other") \
@@ -1237,29 +1264,31 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
         # crops (they could hallucinate a product from comment
         # text); the AI layer answers from this context.
         return info
-    # Retry: text-band crops + alternate model, remaining keys first.
-    alt_models = ["gemini-3.8-flash", "gemini-flash-latest"]
-    saved = gemini[:]
-    gemini[:] = gemini[2:] + gemini[:2]
-    for idx, (vb, vm) in enumerate(variants[1:]):
-        retry = _merge_ocr(run_round(vb, vm,
-                                     model_override=alt_models[idx % 2],
-                                     limit=3))
+    # Retry: text-band crops on untried fresh slots first
+    # (lite failover included); never a hard-coded alternate
+    # model, never a slot in 429 cooldown.
+    for vb, vm in variants[1:]:
+        retry = _merge_ocr(run_round(vb, vm, limit=3,
+                                     allow_reuse=True))
         merged = _merge_ocr([info, retry])
         if merged.get("sku") or merged.get("name") \
-                or merged.get("candidates"):
+                or merged.get("candidates") \
+                or (merged.get("kind") in ("text", "app_ui", "other")
+                    and merged.get("visible_text")):
             return merged
         info = merged or info
-    gemini[:] = saved
     if info:
         return info
-    for name, kind, key, base_url, model in slots:
-        if kind == "gemini":
+    for slot in slots:
+        name, kind, key, base_url, model = slot
+        if kind == "gemini" or _in_cooldown(slot):
             continue
         reply = _ask_openai_compatible(
             key, base_url, model, name, message, image_url=image_url,
             system_prompt=EXTRACT_PROMPT, temperature=0,
             image_bytes=image_bytes, image_mime=image_mime)
+        if not reply and _last_status(kind, key, model) == 429:
+            _mark_cooldown(slot)
         info = parse_screenshot_extraction(reply)
         if info:
             return info
