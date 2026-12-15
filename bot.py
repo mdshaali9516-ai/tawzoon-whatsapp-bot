@@ -222,15 +222,47 @@ def _availability_duplicate(sender):
     RECENT_AVAILABILITY[sender]=now
     return False
 
-RECENT_CONTEXT={}  # sender -> [(role,text,at)] last turns, 30 min
+RECENT_CONTEXT={}  # sender -> [(role,text,at)] last turns, 2h
+# In-process "brain" summary per sender: topic / correction /
+# last ask survive turn-trimming (a restart still loses it —
+# no DB; the summary at least keeps the thread's point while
+# the process lives, instead of only raw last lines).
+TOPIC_MEMORY={}  # sender -> {topic, correction, last_ask, at}
+_TOPIC_WORDS=(("product","প্রোডাক্ট","hoodie","হুডি","dam","দাম","price","ছবি","photo","sku"),
+ ("order","অর্ডার","delivery","ডেলিভারি","ferot","ফেরত"),
+ ("office","অফিস"),("balance","ব্যালেন্স","withdraw","টাকা","commission","কমিশন"),
+ ("account","অ্যাকাউন্ট","register","login","download","অ্যাপ"),
+ ("kaj","কাজ","resell","রিসেল","income","ইনকাম","team","টিম","reference","রেফারেন্স"))
+_TOPIC_NAMES=("product/price","order/delivery","office","money/balance",
+              "account/app","work/reselling")
 def _remember(sender,role,text):
     if not sender or not str(text or "").strip(): return
-    turns=[t for t in RECENT_CONTEXT.get(sender,[]) if time.time()-t[2]<=1800]
+    turns=[t for t in RECENT_CONTEXT.get(sender,[]) if time.time()-t[2]<=7200]
     turns.append((role,str(text).strip()[:300],time.time()))
-    RECENT_CONTEXT[sender]=turns[-12:]
+    RECENT_CONTEXT[sender]=turns[-20:]
+    if role=="customer":
+        low=str(text).lower()
+        mem=TOPIC_MEMORY.get(sender) or {}
+        for words,name in zip(_TOPIC_WORDS,_TOPIC_NAMES):
+            if any(w in low for w in words):
+                mem["topic"]=name; break
+        if _is_correction(text):
+            mem["correction"]=str(text).strip()[:200]
+        mem["last_ask"]=str(text).strip()[:200]
+        mem["at"]=time.time()
+        TOPIC_MEMORY[sender]=mem
 def _context_text(sender):
-    turns=[t for t in RECENT_CONTEXT.get(sender,[]) if time.time()-t[2]<=1800]
-    lines=[f"{r}: {t}" for r,t,_ in turns[-10:]]
+    turns=[t for t in RECENT_CONTEXT.get(sender,[]) if time.time()-t[2]<=7200]
+    lines=[]
+    mem=TOPIC_MEMORY.get(sender) or {}
+    if mem and time.time()-mem.get("at",0)<=7200:
+        bits=[f"topic={mem['topic']}"] if mem.get("topic") else []
+        if mem.get("correction"):
+            bits.append(f"customer corrected us: {mem['correction']}")
+        if bits:
+            lines.append("memory summary (remember this, do not "
+                         "re-ask it): " + "; ".join(bits))
+    lines+=[f"{r}: {t}" for r,t,_ in turns[-12:]]
     img=RECENT_IMAGES.get(sender) or {}
     if img and time.time()-img.get("at",0)<=RECENT_IMAGE_TTL:
         lines.append("context: customer/business recently shared a product photo"
@@ -365,8 +397,7 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
     mark_read_typing(message.get("id"))
     if is_image_followup(text) and not is_image:
         send_message(sender, add_respect(
-            "ছবিটা এখনো পাই নাই। প্রোডাক্টের ছবিটা আবার পাঠাবেন? "
-            "ছবি পেলেই আছে কিনা জানিয়ে দিচ্ছি।", profile_name))
+            _unidentified_product_ask("ache"), profile_name))
         return
     print("Building reply...", flush=True)
     _ctx = _context_text(sender)
@@ -425,7 +456,13 @@ def add_respect(reply, name):
     reply = re.sub(r"আসসালাম[ু] আলাইকুম[!।,]?\s*", "", reply)
     reply = re.sub(r"ওয়ালাইকুম আসসালাম[!।,]?\s*", "", reply)
     reply = re.sub(r"^(হ্যালো\s*)?(স্যার|ম্যাম)[!।,]?\s*", "", reply.strip())
-    reply = re.sub(r"([\u0980-\u09FF]+\s+){1,2}(স্যার|ম্যাম)", "", reply) if not owner else reply
+    # Strip a customer name before Sir/Ma'am, but never eat a
+    # sorry/correction word ("দুঃখিত স্যার, ভুল বুঝেছিলাম" must
+    # keep its sorry — live correction replies lost it).
+    if not owner:
+        reply = re.sub(r"(?<!দুঃখিত )(?<!সরি )([\u0980-\u09FF]+\s+){1,2}(স্যার|ম্যাম)(?=[,।!])",
+                       lambda m: m.group(0) if any(w in m.group(0) for w in
+                           ("দুঃখিত","সরি","হ্যালো","ভুল")) else "", reply)
     title = "ম্যাম" if any(h in (name or "").lower() for h in FEMALE_HINTS) else "স্যার"
     if "কোন প্রোডাক্টটা" in reply or "?product=SKU-" in reply or "tawzoon.ai.studio/dashboard" in reply \
             or "tawzoon.ai.studio/orders" in reply \
@@ -442,7 +479,17 @@ def add_respect(reply, name):
     parts = reply.split("\n\nপ্রথমে অ্যাপটা")
     body = parts[0].strip()
     sents = re.split(r"(?<=[।!?])\s+", body)
-    body = " ".join(sents[:3]).strip()
+    # Never truncate away the sorry / correction / second
+    # answer / link explanation: keep up to 5 sentences
+    # (was 3 — combined answers lost their tail live).
+    kept = []
+    for _s in sents:
+        if len(kept) >= 5 and len(" ".join(kept)) > 400:
+            break
+        kept.append(_s)
+        if len(" ".join(kept)) > 900:
+            break
+    body = " ".join(kept).strip()
     reply = body + (("\n\nপ্রথমে অ্যাপটা" + parts[1]) if len(parts) > 1 else "")
     if url_lines and "প্রথমে অ্যাপটা" not in reply:
         reply = reply.rstrip() + "\n" + "\n".join(url_lines)
@@ -566,7 +613,8 @@ def _category_price_reply(text):
             return (f"{bn}র দাম ডিজাইন অনুযায়ী আলাদা হয়। কোন "
                     f"{bn}টা নিতে চান — ছবি, নাম বা কোডটা "
                     f"পাঠাবেন? তাহলে ওইটারই সঠিক দাম, সাইজ আর "
-                    f"লিংক জানিয়ে দিচ্ছি। সব {bn} দেখতে:\n"
+                    f"লিংক জানিয়ে দিচ্ছি। চাইলে নিজেও এখানে "
+                    f"ঢুকে সব {bn} দেখতে পারবেন:\n"
                     "https://tawzoon.ai.studio/")
     return None
 
@@ -660,10 +708,8 @@ def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None)
     cues = ("dam", "price", "kinbo", "kinte", "nite chai", "nibo",
             "product", "দাম", "কিনব", "কিনতে", "নিতে চাই", "প্রোডাক্ট", "পণ্য")
     if any(cue in low for cue in cues):
-        return _category_price_reply(text) or (
-            "কোন প্রোডাক্টটার দাম জানতে চান — ছবি, নাম বা কোডটা "
-            "পাঠাবেন? তাহলে ওইটারই সঠিক দাম আর লিংক জানিয়ে "
-            "দিচ্ছি। সব প্রোডাক্ট দেখতে:\nhttps://tawzoon.ai.studio/")
+        return _category_price_reply(text) or \
+            _unidentified_product_ask("dam")
     return None
 
 
@@ -761,7 +807,25 @@ https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
     if ("office" in low or "অফিস" in text) and any(
             w in low for w in ("kothay", "কোথায়", "address", "ঠিকানা",
                                "ache", "আছে", "location", "লোকেশন")):
-        reply = "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।"
+        # Combined ask ("office kothay, ekhane ki kaj koren"):
+        # answer BOTH parts — replacing the whole reply with
+        # office-only was a live false reply (15 Dec).
+        if any(w in low for w in ("ki kaj", "কি কাজ", "কী কাজ",
+                "kaj koren", "কাজ করেন", "kaj koro", "কাজ করো",
+                "ekhane ki", "এখানে কি", "এখানে কী", "ki koren",
+                "কি করেন", "resell", "রিসেল")):
+            reply = ("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ। "
+                     "এখানে মূলত রিসেলিংয়ের কাজ হয় — প্রোডাক্ট "
+                     "শেয়ার করে অর্ডার নেওয়া, আর রেফারেন্সে কেউ "
+                     "যোগ দিলে রেফারেন্স ইনকামও হয়।")
+        elif "মোহাম্মদপুর" not in reply:
+            # Single office ask: keep any real answer already
+            # there, just make sure the office fact is present.
+            reply = ("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।"
+                     if len(reply.strip()) < 40 or
+                     any(m in reply for m in _GENERIC_CLARIFY)
+                     else reply.rstrip() +
+                     " আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।")
     elif ("pai nai" in low or "পাই নাই" in text) and (
             _is_pure(text, ("pai nai", "পাই নাই", "link", "লিংক"))
             or "link" in low or "লিংক" in text
@@ -864,6 +928,88 @@ _VARIED_AFTER = (
     "ঠিক আছে, থামলাম। পরে মনে হলে এক লাইনে বলবেন, আমি বুঝে নেব।",
 )
 
+
+# --- Correction / misunderstood (Sha Ali 15 Dec: if the bot
+# made a mistake, say sorry specifically, accept the
+# correction, then give the corrected answer — supersedes
+# the old no-sorry rule for actual mistakes only). ---
+_CORRECTION_MARKERS = (
+    "bhul bujh", "vul bujh", "ভুল বুঝ", "bhul bujhso", "vul bujhso",
+    "ami oita boli nai", "ami eta boli nai", "oita na", "eta na",
+    "ওইটা না", "এইটা না", "ami bolchi", "ami bolchilam",
+    "ami bolsi", "আমি বলছি", "আমি বলছিলাম", "na bhai", "না ভাই",
+    "bujho nai", "bujhla na", "বুঝো নাই", "বুঝলা না",
+    "bangla bujho na", "বাংলা বুঝো না", "kotha bujho na",
+    "কথা বুঝো না", "ulta palta", "উল্টা পাল্টা", "ultapalta",
+)
+def _is_correction(text):
+    low = (text or "").lower()
+    if any(m in low for m in _CORRECTION_MARKERS):
+        return True
+    # "na bhai kaj na, product dam" style: negation of one
+    # topic + naming another.
+    return bool(re.search(r"\b(na|না)\b[^.?!]{0,30}\b(na|না)\b", low)
+                and any(w in low for w in
+                        ("product","প্রোডাক্ট","dam","দাম","office",
+                         "অফিস","order","অর্ডার","balance","ব্যালেন্স")))
+
+def _sorry_prefix(text, context=""):
+    if "ভুল বুঝ" in (text or "") or "bhul bujh" in (text or "").lower() \
+            or "vul bujh" in (text or "").lower():
+        return "দুঃখিত, আমি ভুল বুঝেছিলাম। "
+    return "দুঃখিত, ঠিকমতো বুঝতে পারি নাই। "
+
+def _unidentified_product_ask(kind="ache"):
+    """No picture/name/code yet: FIRST nicely ask for the
+    picture (link WILL be given once identified), and offer
+    the home search link as the self-serve option. Never
+    dump a link alone as if we understood which product."""
+    if kind == "dam":
+        lead = ("কোন প্রোডাক্টটার দাম জানতে চান — ওইটার ছবি, "
+                "নাম বা কোডটা পাঠাবেন? পেলেই খুঁজে সঠিক দাম "
+                "আর লিংকটা জানিয়ে দিচ্ছি।")
+    else:
+        lead = ("কোন প্রোডাক্টটার কথা বলছেন — ওইটার ছবি, নাম "
+                "বা কোডটা পাঠাবেন? পেলেই খুঁজে আছে কিনা আর "
+                "সঠিক লিংকটা জানিয়ে দিচ্ছি।")
+    return (lead + " চাইলে নিজেও এখানে ঢুকে নাম, কোড বা ছবি "
+            "দিয়ে খুঁজতে পারবেন:\nhttps://tawzoon.ai.studio/")
+
+def _correction_reply(text, context=""):
+    """Deterministic corrected answer for known topics;
+    None = let the AI answer (bot then ensures the sorry)."""
+    if not _is_correction(text):
+        return None
+    low = (text or "").lower()
+    sorry = _sorry_prefix(text, context)
+    if any(w in low for w in ("office", "অফিস")):
+        if any(w in low for w in ("ki kaj", "কি কাজ", "kaj koren",
+                "কাজ করেন", "ekhane ki", "এখানে কি")):
+            return (sorry + "আমাদের অফিস মোহাম্মদপুর, ঢাকা, "
+                    "বাংলাদেশ। এখানে রিসেলিংয়ের কাজ হয় — "
+                    "প্রোডাক্ট শেয়ার করে অর্ডার নেওয়া, আর "
+                    "রেফারেন্স ইনকামও আছে।")
+        return sorry + "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।"
+    if any(w in low for w in ("product", "প্রোডাক্ট", "dam", "দাম",
+            "price", "hoodie", "হুডি", "ache", "আছে", "kinbo",
+            "কিনব", "nibo", "নিব")):
+        cat = _category_price_reply(text)
+        if cat:
+            return sorry + "কাজের কথা বলি নাই আর। " + cat
+        kind = "dam" if any(w in low for w in ("dam","দাম","price")) else "ache"
+        return sorry + "কাজের কথা বলি নাই আর। " + _unidentified_product_ask(kind)
+    return None  # other topics: AI answers, _ensure_sorry adds sorry
+
+def _ensure_sorry(reply, text, context=""):
+    """Correction/complaint replies must carry a specific
+    sorry; add one if the AI/fallback forgot it."""
+    if not reply or not (_is_correction(text)
+                         or _frustration_kind(text) in ("bad","annoyed")):
+        return reply
+    if any(w in reply for w in ("দুঃখিত", "সরি", "sorry")):
+        return reply
+    return _sorry_prefix(text, context) + reply.lstrip()
+
 def _frustration_reply(text, context=""):
     kind = _frustration_kind(text)
     if not kind:
@@ -883,7 +1029,7 @@ def _frustration_reply(text, context=""):
     if kind == "bad":
         return "বুঝছি, সার্ভিসটা বাজে লেগেছে — দুঃখিত। " + ask
     if kind == "annoyed":
-        return "বুঝছি, বিরক্ত লাগছে। বাড়তি কথা বলব না — " + ask
+        return "দুঃখিত, বিরক্ত করে ফেললাম। বাড়তি কথা বলব না — " + ask
     return "আচ্ছা, কিছু একটা বলতে চাইছেন বুঝছি। " + ask
 
 def _de_generic(reply, text, context=""):
@@ -903,6 +1049,9 @@ def _de_generic(reply, text, context=""):
 
 def build_reply(text, has_image=False, image_bytes=None, image_mime=None, context=""):
     if not has_image:
+        _cr = _correction_reply(text, context)
+        if _cr:
+            return _cr
         _fr = _frustration_reply(text, context)
         if _fr:
             return _fr
@@ -915,13 +1064,22 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
     if intent in ("product_buy", "product_price") and not has_image \
             and not any(w in (text or "").lower() for w in
                         ("delivery", "ডেলিভারি", "showroom", "শোরুম")):
-        return _category_price_reply(text) or (
-            "কোন প্রোডাক্টটার কথা বলছেন — ছবি, নাম বা কোডটা "
-            "পাঠাবেন? তাহলে ওইটারই সঠিক দাম আর লিংক জানিয়ে "
-            "দিচ্ছি।"
-            "\nসব প্রোডাক্ট দেখতে:\nhttps://tawzoon.ai.studio/")
+        return _category_price_reply(text) or \
+            _unidentified_product_ask("dam")
     if is_availability_question(text) and not has_image:
-        return "এই প্রোডাক্টটার ছবি বা নামটা পাঠাবেন? দেখেই আছে কিনা জানিয়ে দিচ্ছি।"
+        # Recent/quoted photo is searched in handle_message
+        # (has_image=True there); reaching here means truly
+        # no picture/name/code yet — ask first, link given.
+        if "recently shared a product photo" in (context or ""):
+            return ("ছবিটা দেখছি, একটু অপেক্ষা করুন — ওই "
+                    "প্রোডাক্টটাই খুঁজে জানাচ্ছি।")
+        return _unidentified_product_ask("ache")
+    _low = (text or "").lower()
+    if not has_image and any(w in _low for w in
+            ("product ta ache", "product ache", "প্রোডাক্টটা আছে",
+             "প্রোডাক্ট আছে", "ei product", "এই প্রোডাক্ট")) and \
+            not any(w in _low for w in ("ki ki", "কি কি", "কী কী")):
+        return _unidentified_product_ask("ache")
     if has_image and intent == "screenshot":
         reply, provider = get_ai_reply(
             text or "Customer sent this screenshot. Explain in Bangla "
@@ -943,10 +1101,23 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
                                    image_mime=image_mime, context=context)
     if reply:
         print(f"Answered by {provider} (intent={intent}).", flush=True)
-        return _with_links(_de_generic(reply, text, context), intent)
+        return _ensure_sorry(
+            _with_links(_de_generic(reply, text, context), intent),
+            text, context)
     print(f"AI unavailable, FAQ fallback (intent={intent}).")
-    fallback = intent_reply(intent) if intent != "unknown" else faq_reply(text, has_image=has_image)
-    return _with_links(_de_generic(fallback, text, context), intent)
+    if intent == "unknown" and any(
+            w in (text or "").lower() for w in
+            ("hello", "হ্যালো", "salam", "সালাম", "assalamu",
+             "আসসালামু", "thanks", "ধন্যবাদ")):
+        # Greeting/thanks + real question, AI down: answer the
+        # question topic specifically, never greeting pitch.
+        fallback = _topic_ask(text, context)
+    else:
+        fallback = intent_reply(intent) if intent != "unknown" \
+            else faq_reply(text, has_image=has_image)
+    return _ensure_sorry(
+        _with_links(_de_generic(fallback, text, context), intent),
+        text, context)
 
 
 def _post(payload):

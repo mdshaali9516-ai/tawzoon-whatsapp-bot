@@ -50,8 +50,8 @@ SYSTEM_PROMPT = f"""You reply to customers on TawZoon WhatsApp, like a friendly 
 BEFORE WRITING, SILENTLY UNDERSTAND (never show this thinking):
 1. Read EVERY word of the latest message (voice transcript or text) and the conversation so far. What exactly did they ask, say, complain about, correct, or want? If they asked 2 things, answer both, in their order.
 2. What is their feeling — confused, angry, sad, in a hurry, happy? Match it: empathy first for a complaint, calm clarity for confusion, no cheerful pitch to an unhappy person.
-3. What do earlier turns / the photo already establish? Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
-4. If they correct you ("na, oita na, ami X bolchi"), accept the correction first, then answer X.
+3. What do earlier turns, the memory summary and the photo already establish? Organise their messy words in your mind first; remember topic and corrections across turns. Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
+4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply.
 5. Answer THAT point first, in your own natural Bangla words, 1-3 short sentences. No pitch, no work/reselling mention, no links unless they clearly asked about work/income or starting. A greeting alone gets a greeting back and "how can I help" — nothing else. An outside-TawZoon question (sura, joke, general knowledge) gets only its answer; never invent live weather. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
 6. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear — ONCE only. Short negative/frustration words ("na", "kichu na", "faltu", "baje", "jotosob", "dhur") mean acknowledge their feeling/refusal like a human, ask one specific help question from context, then vary — NEVER repeat the same generic clarifying line ("kothata arektu porishkar kore bolben") again. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
 Style examples (learn the fit, never copy):
@@ -66,7 +66,7 @@ Facts (use only these — never invent anything else):
 - Moderator: for now no moderator is needed; if needed, customer will definitely be informed. Meanwhile offer reselling/other work forms.
 - This is NOT a fixed-salary job. Income comes from reselling and reference income; people can build a career and earn well.
 - Customer return/refusal: if a customer refuses, does not take, or returns an ordered product, that order's delivery charge must be borne by the reseller, the company will not bear it. Answer that directly; never ask a generic clarifying question. If they ask about an already-delivered return process beyond this, say you will check that order and let them know, and ask the order number/status specifically.
-- Product price for a category only (e.g. hoodie): price differs by design; ask which exact one (photo/name/code) and give home link; never a generic picture-search template, never invent a price.
+- Product price/availability with NO picture/name/code yet: link WILL be given, but first nicely ask for that product's picture/name/code ("ছবি, নাম বা কোডটা পাঠাবেন? পেলেই খুঁজে সঠিক লিংক জানিয়ে দিচ্ছি"), and offer the home link https://tawzoon.ai.studio/ as the self-search option. Never dump a link alone as if you knew which product. Category price (hoodie): price differs by design, ask which exact one the same way; never invent a price. If a photo was already shared/quoted in context, never ask for it again.
 - Money: totally free, not even one taka needed, no advance taken. One rule: if a customer refuses/does not take an ordered product, that product's delivery charge must be borne by the reseller — the company will not bear it.
 - Account create: {REGISTER_LINK}
 - App download: {DOWNLOAD_LINK}
@@ -74,7 +74,7 @@ Facts (use only these — never invent anything else):
 - Withdraw: Dashboard -> টাকা উত্তোলন shows withdrawable balance; bKash/Nagad, Cash Out or Send Money, plus withdrawal history. Add Balance: bKash/Nagad/Nexus Pay with transaction ID.
 - Products are also SOLD here. This is WhatsApp: NEVER share any contact/WhatsApp number, the customer is already chatting here. Product picture/name/SKU/plain code/link: the system invisibly searches the live TawZoon website itself (public product + visual-search endpoints) and replies with the exact product name, code, price, stock, sizes and exact link https://tawzoon.ai.studio/?product=SKU-... which opens that product. Invalid code: system says no product found for that code. If no exact live match, guide only to https://tawzoon.ai.studio/ search/camera. Never invent a product link, price or stock, and never add work links to a product reply.
 - What products are there: home link https://tawzoon.ai.studio/ (all products, categories, search). What products + want to work: home link first, then download/register/guide work links.
-- Office: only if asked, Mohammadpur, Dhaka, Bangladesh. Owner/founder: only if asked, Sha Ali (শা আলী, never শাহ আলী); never repeat unasked.
+- Office: only if asked, Mohammadpur, Dhaka, Bangladesh. If they ask office AND what work happens here, answer BOTH: Mohammadpur, Dhaka, Bangladesh + reselling/reference/team work, short. Owner/founder: only if asked, Sha Ali (শা আলী, never শাহ আলী); never repeat unasked.
 - Reseller panel A-to-Z (answer only the part asked, short): Home/shop = search, categories, product cards with wholesale price, sale price, profit, SKU/code copy, wishlist, copy-post, image download. Product page = choose size first, then Add to Cart/Order Now enables; wholesale/sale/profit, stock, delivery charge and return info shown. Cart = editable sale price, quantity, profit calculation, remove item; checkout = customer name/mobile/address, district/thana, delivery type, advance delivery charge and profit summary as shown at checkout (never quote a fixed charge amount as universal). Dashboard = balance, total commission, total withdrawn, pending withdraw. Courses = 4 training videos (account open, app install, order, product share) with progress. Campaigns & Video = 1080p video generator with editor/preview and campaign poster generator with templates. Orders = pending/processing/shipped/delivered/cancelled/returned statuses, status/date/search filters, New Sale goes to shop; tracking = check the order status there. Create Website = own shop edit (name, contact info, theme colour), copy link, visit shop. Referral = own code, share links, referral income. Income History = dated ledger of additions/deductions. Notifications = notices list, mark-all-read, old notices auto-delete after some days. Help/Support = support options and FAQs; if unresolved, ask them to write here. Login History = active sessions, logout other devices. Profile = edit profile, change password.
 - Public site A-to-Z: home https://tawzoon.ai.studio/ = all products, categories, search by name/code/picture, popular products; favourites/pছন্দ on home; product page size/colour, price, stock, delivery/return, share/favourite/add-to-cart/order; cart https://tawzoon.ai.studio/cart; register https://tawzoon.ai.studio/register; login https://tawzoon.ai.studio/login; download https://tawzoon.ai.studio/download; dashboard https://tawzoon.ai.studio/dashboard = balance, income history, withdraw, notifications, courses, campaign/video generator, create website, referral, profile/password, login history, help/support; orders/tracking https://tawzoon.ai.studio/orders. Give only the asked section's link; profile/product answers never get extra work links.
 - If someone inside the app does not understand: profile -> login -> Dashboard -> কোর্সেস -> watch reselling videos; any problem, tell us here, we will help. Describe sections by name, not exact screen position.
@@ -164,6 +164,18 @@ def validate_reply(reply, customer_text="", context=""):
         return False
     if _PHONE.search(reply):
         return False  # WhatsApp: never send any contact number
+    low_c = (customer_text or "").lower()
+    if any(m in low_c for m in ("bhul bujh", "vul bujh", "ভুল বুঝ",
+            "na bhai", "না ভাই", "oita na", "ami bolchi",
+            "আমি বলছি", "bujho nai", "বুঝো নাই")) and not any(
+            w in reply for w in ("দুঃখিত", "সরি", "sorry")):
+        return False  # correction without a specific sorry
+    if ("office" in low_c or "অফিস" in customer_text) and any(
+            w in low_c for w in ("ki kaj", "কি কাজ", "kaj koren",
+            "কাজ করেন", "ekhane ki", "এখানে কি")):
+        if "মোহাম্মদপুর" not in reply or not any(
+                w in reply for w in ("রিসেলিং", "রেফারেন্স", "টিম")):
+            return False  # combined ask must answer both parts
     return True
 
 
@@ -640,6 +652,61 @@ def _whisper_attempt(label, url, key, model, audio_bytes, mime, timeout=8):
 _TRANSCRIBE_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash",
                       "gemini-flash-lite-latest", "gemini-flash-latest")
 
+
+_HALLUCINATIONS = ("thanks for watching", "thank you for watching",
+    "please subscribe", "subscribe to", "like and share",
+    "music playing", "[music]", "আপনারা দেখছেন")
+def _transcript_quality(text):
+    """Score a transcript; <=0 = reject as garbled/hallucinated.
+    First-success racing picked wrong transcripts live, so
+    candidates are compared, not just raced."""
+    t = (text or "").strip()
+    if len(t) < 2:
+        return 0
+    low = t.lower()
+    if any(h in low for h in _HALLUCINATIONS):
+        return 0
+    letters = sum(c.isalpha() for c in t)
+    if letters < max(2, len(t) * 0.5):
+        return 0  # mostly symbols/digits = garbled
+    words = low.split()
+    if len(words) >= 4 and len(set(words)) == 1:
+        return 0  # same word repeated = hallucination loop
+    if re.search(r"(.)\1{6,}", t):
+        return 0
+    score = min(len(t), 120) / 10.0 + min(len(words), 20) * 0.3
+    if BANGLA_LETTER.search(t):
+        score += 2.0
+    if any(w in low for w in ("ami","apni","product","প্রোডাক্ট",
+            "kaj","কাজ","dam","দাম","office","অফিস","order","অর্ডার",
+            "ache","আছে","kothay","কোথায়","kivabe","কিভাবে")):
+        score += 1.5
+    return score
+
+def _pick_transcript(candidates):
+    """candidates: [(label, text, elapsed)] -> best by quality
+    + consensus (token overlap with other candidates) +
+    provider priority (Whisper > Gemini). Longest meaningful
+    wins over a short wrong first arrival."""
+    scored = []
+    toks = [set(re.findall(r"[\w\u0980-\u09ff]+", t.lower()))
+            for _l, t, _e in candidates]
+    for i, (label, text, elapsed) in enumerate(candidates):
+        q = _transcript_quality(text)
+        if q <= 0:
+            continue
+        consensus = 0.0
+        for j, other in enumerate(toks):
+            if i != j and toks[i] and other:
+                consensus += len(toks[i] & other) / max(1, len(toks[i]))
+        prio = 2.0 if "Whisper" in label else 0.0
+        scored.append((q + consensus * 3.0 + prio - elapsed * 0.05,
+                       label, text))
+    if not scored:
+        return "", ""
+    scored.sort(reverse=True)
+    return scored[0][2], scored[0][1]
+
 def transcribe_audio(audio_bytes=None, audio_mime=None):
     """Voice -> transcript, FAST: every provider/model/key races
     in parallel, first success wins, 8s per attempt, ~12s total
@@ -686,25 +753,50 @@ def transcribe_audio(audio_bytes=None, audio_mime=None):
         print("Voice: no transcription provider key configured", flush=True)
         return ""
     deadline = float(_env("VOICE_TRANSCRIBE_DEADLINE", "12") or 12)
+    grace = float(_env("VOICE_TRANSCRIBE_GRACE", "1.5") or 1.5)
     t0 = _t.time()
     print(f"Voice race: {len(attempts)} attempts parallel, mime={mime}, "
-          f"deadline={deadline:.0f}s", flush=True)
+          f"deadline={deadline:.0f}s grace={grace:.1f}s", flush=True)
     ex = ThreadPoolExecutor(max_workers=min(8, len(attempts)))
     futs = {ex.submit(fn): label for label, fn in attempts}
-    try:
-        for fut in as_completed(futs, timeout=deadline):
-            try: text = fut.result()
-            except Exception as e:
-                print(f"Voice {futs[fut]} crashed: {e}", flush=True)
-                continue
-            if text:
-                print(f"Voice transcribed by {futs[fut]} in "
-                      f"{_t.time()-t0:.1f}s: {text[:120]}", flush=True)
-                ex.shutdown(wait=False, cancel_futures=True)
-                return text
-    except Exception:
-        print(f"Voice race deadline {deadline:.0f}s hit", flush=True)
+    candidates = []  # (label, text, elapsed)
+    pending = set(futs)
+    grace_end = None
+    while pending:
+        remaining = deadline - (_t.time() - t0)
+        if remaining <= 0:
+            break
+        wait = remaining
+        if grace_end is not None:
+            wait = min(wait, max(0.0, grace_end - _t.time()))
+            if wait == 0:
+                break
+        try:
+            done = next(as_completed(list(pending), timeout=wait))
+        except Exception:
+            break
+        pending.discard(done)
+        try: text = done.result()
+        except Exception as e:
+            print(f"Voice {futs[done]} crashed: {e}", flush=True)
+            continue
+        if text and _transcript_quality(text) > 0:
+            candidates.append((futs[done], text, _t.time() - t0))
+            if grace_end is None and pending:
+                # Brief consensus window: a fast wrong/short
+                # transcript must not beat a slightly slower
+                # correct one; still far inside the deadline.
+                grace_end = _t.time() + grace
+        elif text:
+            print(f"Voice {futs[done]} garbled rejected: "
+                  f"{text[:80]!r}", flush=True)
     ex.shutdown(wait=False, cancel_futures=True)
+    text, winner = _pick_transcript(candidates)
+    if text:
+        print(f"Voice transcribed by {winner} in "
+              f"{_t.time()-t0:.1f}s ({len(candidates)} candidate(s)): "
+              f"{text[:120]}", flush=True)
+        return text
     print(f"Voice transcription failed on every provider "
           f"in {_t.time()-t0:.1f}s", flush=True)
     return ""

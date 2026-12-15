@@ -433,7 +433,7 @@ check("caption text before image single exact",len(SENT)-_before==1 and "SKU-326
 bot.FOLLOWUP_WAIT_SECONDS=1
 bot.RECENT_IMAGES.clear(); bot.RECENT_TRIGGERS.clear()
 r=send(payload("ata ase",wa="8801700009102",name="Rahim"))
-check("followup no image asks photo no pitch",r and "ছবিটা আবার পাঠাবেন" in r[0][1] and "download" not in r[0][1] and "01337176925" not in r[0][1],r)
+check("followup no image asks photo no pitch",r and "ছবি, নাম বা কোডটা পাঠাবেন" in r[0][1] and "https://tawzoon.ai.studio/" in r[0][1] and "download" not in r[0][1] and "01337176925" not in r[0][1],r)
 bot.FOLLOWUP_WAIT_SECONDS=40
 
 # full-context: AI receives earlier turns + recent photo note
@@ -592,6 +592,100 @@ send(payload("ami ekta hoodie kinte chai dam koto hobe",wa="8801700008802",name=
 r=send(payload("faltu",wa="8801700008802",name="Rahim"))
 check("frustration context product-specific",r and "কোন প্রোডাক্টটা" in r[0][1],r)
 check("ai generic clarify rejected",not ai.validate_reply("কথাটা আরেকটু পরিষ্কার করে বলবেন? কোন বিষয়ে জানতে চাচ্ছেন?","kisu",""),"")
+
+
+# --- brain/memory + link-first-ask + sorry (15 Dec ~16:55) ---
+bot.get_ai_reply=lambda *a,**k:(None,None)
+bot.search_live_product_result=lambda t:("not_found",None)
+# (1) office + work combined: BOTH answers, no pitch links dump
+r=send(payload("apnader office kothay, ekhane ki kaj koren",wa="8801700009101",name="Rahim"))
+check("office+work both answered",r and "মোহাম্মদপুর, ঢাকা, বাংলাদেশ" in r[0][1]
+      and "রিসেলিং" in r[0][1] and "রেফারেন্স" in r[0][1]
+      and "download" not in r[0][1],r)
+r=send(payload("আপনাদের অফিস কোথায়, এখানে কি কাজ করেন",wa="8801700009122",name="Rahim"))
+check("office+work bangla both",r and "মোহাম্মদপুর" in r[0][1] and "রিসেলিং" in r[0][1],r)
+# (2) product ache, no picture: ask picture/name/code FIRST + home link given
+r=send(payload("ei product ta ache?",wa="8801700009103",name="Rahim"))
+check("product ache no photo asks first + home link",r
+      and "ছবি, নাম বা কোডটা পাঠাবেন" in r[0][1]
+      and "https://tawzoon.ai.studio/" in r[0][1]
+      and "?product=SKU-" not in r[0][1] and "01337176925" not in r[0][1],r)
+r=send(payload("product ache?",wa="8801700009104",name="Rahim"))
+check("product ache bare asks first",r and "ছবি, নাম বা কোডটা পাঠাবেন" in r[0][1]
+      and "tawzoon.ai.studio/" in r[0][1],r)
+# (3) hoodie dam: ask which + home link option (not link alone)
+r=send(payload("hoodie dam koto",wa="8801700009105",name="Rahim"))
+check("hoodie dam ask which + home",r and "কোন হুডিটা" in r[0][1]
+      and "ছবি, নাম বা কোডটা" in r[0][1]
+      and "https://tawzoon.ai.studio/" in r[0][1],r)
+# (4) correction: sorry specific + corrected ask, no pitch/links
+r=send(payload("na bhai kaj na, product er dam jante chaisilam",wa="8801700009106",name="Rahim"))
+check("correction sorry + product ask no pitch",r and "দুঃখিত" in r[0][1]
+      and "ছবি, নাম বা কোডটা পাঠাবেন" in r[0][1]
+      and "download" not in r[0][1] and "রিসেলিং করে আয়" not in r[0][1],r)
+r=send(payload("tumi bhul bujhso, ami office kothay bolsi",wa="8801700009107",name="Rahim"))
+check("bhul bujhso sorry + office",r and "দুঃখিত, আমি ভুল বুঝেছিলাম" in r[0][1]
+      and "মোহাম্মদপুর" in r[0][1],r)
+check("ai correction without sorry rejected",
+      not ai.validate_reply("কোন প্রোডাক্টটার দাম জানতে চান?","tumi bhul bujhso product dam",""),"")
+check("ai office+work partial rejected",
+      not ai.validate_reply("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।",
+                            "office kothay ekhane ki kaj koren",""),"")
+# (5) frustration: sorry specific, varied, never repeat clarify
+_seq=[send(payload(w,wa="8801700009108",name="Rahim")) for w in ("faltu","baje service","jotosob")]
+_texts=[x[0][1] for x in _seq if x]
+check("frustration sorry + varied no clarify",len(_texts)==3
+      and len(set(_texts))==3 and "দুঃখিত" in _texts[0]
+      and all("পরিষ্কার করে বলবেন" not in t for t in _texts),_seq)
+# (6) greeting/salam + question, AI down: topic answer, no pitch
+r=send(payload("hello, amar order ta kobe ashbe",wa="8801700009109",name="Rahim"))
+check("greeting+question fallback topic",r and "অর্ডারটার নাম্বার" in r[0][1]
+      and "রিসেলিং কাজ সম্পর্কে" not in r[0][1],r)
+r=send(payload("assalamu alaikum, office kothay ekhane ki kaj koren",wa="8801700009110",name="Rahim"))
+check("salam+office+work all answered",r
+      and r[0][1].startswith("ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ")
+      and "মোহাম্মদপুর" in r[0][1] and "রিসেলিং" in r[0][1],r)
+# (7) recent photo + availability: searches photo, never asks again
+bot.visual_search_live=lambda b,m:("not_found",None,[])
+send(payload(mtype="image",extra={"image":{"id":"ph1","caption":""}},wa="8801700009111",name="Rahim"))
+r=send(payload("eta ache ni",wa="8801700009111",name="Rahim",
+               extra={"context":{"id":"wamid.quoted1"}}))
+check("quoted/recent photo searched not re-asked",r
+      and "ছবি, নাম বা কোডটা পাঠাবেন" not in r[0][1]
+      and "01337176925" not in r[0][1],r)
+# (8) add_respect keeps sorry + second answer (no truncation/eating)
+_long=("দুঃখিত স্যার, আমি ভুল বুঝেছিলাম। আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ। "
+       "এখানে রিসেলিংয়ের কাজ হয়। রেফারেন্স ইনকামও আছে। "
+       "আর কিছু জানতে চাইলে বলবেন।")
+_out=bot.add_respect(_long,"Rahim")
+check("add_respect keeps sorry+all sentences","দুঃখিত" in _out
+      and "রেফারেন্স ইনকামও আছে" in _out and "আর কিছু জানতে" in _out,_out)
+# memory summary: topic + correction remembered in context
+bot._remember("8801700009112","customer","hoodie tar dam koto")
+bot._remember("8801700009112","customer","na bhai kaj na product dam")
+_ctx=bot._context_text("8801700009112")
+check("topic/correction memory summary","memory summary" in _ctx
+      and "product/price" in _ctx and "corrected" in _ctx,_ctx)
+# transcription: consensus/longest meaningful beats fast wrong; garbled rejected
+check("transcript garbled rejected",ai._transcript_quality("### ### ###")==0
+      and ai._transcript_quality("thanks for watching")==0,"")
+_pick,_win=ai._pick_transcript([("Gemini#1/gemini-3.5-flash-lite","office",0.2),
+    ("GroqWhisper/GROQ_API_KEY","apnader office kothay ekhane ki kaj koren",0.9),
+    ("Gemini#2/gemini-3.8-flash","office kothay kaj koren",1.0)])
+check("transcript consensus picks full correct",
+      _pick=="apnader office kothay ekhane ki kaj koren",(_pick,_win))
+_os.environ["GEMINI_API_KEY"]="test-gemini-key"
+_os.environ.pop("GROQ_API_KEY",None); _os.environ.pop("GROQ_API_KEY_2",None)
+def _race_gemini(key,model,*a,**k):
+    if model=="gemini-3.5-flash-lite": return "office"
+    if model=="gemini-3.8-flash":
+        _time.sleep(0.4); return "apnader office kothay ekhane ki kaj koren"
+    return None
+ai._ask_gemini=_race_gemini
+_t=ai.transcribe_audio(b"OggSxx","audio/ogg")
+check("transcribe grace consensus not first-success",
+      _t=="apnader office kothay ekhane ki kaj koren",_t)
+ai._ask_gemini=_orig_gemini
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)
