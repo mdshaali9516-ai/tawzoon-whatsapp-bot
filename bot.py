@@ -424,11 +424,11 @@ def _start_human_handoff(sender, reason, now=None):
     print(f"Human handoff ({reason}) — automatic replies off "
           f"30 min in this chat.", flush=True)
     if reason == "annoyed":
-        return ("দুঃখিত, বিরক্ত করে ফেললাম। automatic reply "
-                "বন্ধ রাখলাম — আমাদের অ্যাডমিন সরাসরি "
+        return ("দুঃখিত, বিরক্ত করে ফেললাম। ঠিক আছে, আপনি "
+                "অপেক্ষা করুন। ৩০ মিনিটের মধ্যে কেউ এসে "
                 "আপনার সাথে কথা বলবে।")
-    return ("ঠিক আছে, automatic reply বন্ধ রাখলাম। আমাদের "
-            "অ্যাডমিন সরাসরি আপনার সাথে কথা বলবে।")
+    return ("ঠিক আছে, আপনি অপেক্ষা করুন। ৩০ মিনিটের মধ্যে "
+            "কেউ এসে আপনার সাথে কথা বলবে।")
 
 
 def _human_handoff_paused(sender, now=None):
@@ -822,7 +822,7 @@ def _voice_fail_reply(sender):
         return "ভয়েসটা ঠিকমতো শুনতে পাই নাই, আরেকবার পাঠাবেন?"
     if count == 2:
         HUMAN_PAUSED[sender] = now + 60
-        return "দুঃখিত, এই ভয়েসটাও স্পষ্ট শুনতে পাচ্ছি না। একটু অপেক্ষা করুন, আমাদের অ্যাডমিন সরাসরি শুনে জানাচ্ছে।"
+        return "দুঃখিত, এই ভয়েসটাও স্পষ্ট শুনতে পাচ্ছি না। আপনি অপেক্ষা করুন, ৩০ মিনিটের মধ্যে কেউ এসে আপনার সাথে কথা বলবে।"
     print("Voice fail 3rd+ — human handoff already sent.", flush=True)
     return None
 
@@ -976,11 +976,15 @@ def _with_links(reply, intent, text="", context=""):
             or any(w in (context or "").lower() for w in
                    ("download", "register", "kaj", "কাজ"))):
         return reply + "\n\n" + LINKS_BLOCK
-    if _explicit_join(text) or intent in ("registration_help",
-                                          "download_help"):
+    if _explicit_join(text):
         if intent == "products_work":
             reply += "\n\nসব প্রোডাক্ট এখানে দেখতে পারবেন:\n" + _SITE
         return reply + "\n\n" + LINKS_BLOCK
+    if intent in ("registration_help", "download_help"):
+        # Section ask: only that section's correct link(s).
+        for link in _INTENT_LINKS[intent]:
+            reply = reply.rstrip() + "\n" + link
+        return reply
     links = list(_INTENT_LINKS.get(intent, []))
     if intent in ("product_buy", "product_price") or \
             is_availability_question(text):

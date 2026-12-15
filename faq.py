@@ -47,8 +47,8 @@ LINKS_BLOCK = (
 # Emergency / human handoff on WhatsApp: no number is ever sent
 # back to a customer who is already chatting on WhatsApp.
 HANDOFF_REPLY = (
-    "ঠিক আছে, একটু অপেক্ষা করুন। আমাদের অ্যাডমিন সরাসরি "
-    "আপনার সাথে এখানেই কথা বলবে।"
+    "ঠিক আছে, আপনি অপেক্ষা করুন। ৩০ মিনিটের মধ্যে কেউ এসে "
+    "আপনার সাথে কথা বলবে।"
 )
 PRODUCT_FALLBACK_REPLY = (
     "একটু অপেক্ষা করুন। এই ওয়েবসাইটে ঢুকে উপরে সার্চ আইকনে "

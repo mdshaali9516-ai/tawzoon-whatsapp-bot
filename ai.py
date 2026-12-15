@@ -37,7 +37,10 @@
 # ============================================================
 
 import base64
+import hashlib
 import json
+import threading
+import time as _time
 import os
 import re
 
@@ -52,8 +55,8 @@ BEFORE WRITING, SILENTLY UNDERSTAND (never show this thinking):
 2. What is their feeling — confused, angry, sad, in a hurry, happy? Match it: empathy first for a complaint, calm clarity for confusion, no cheerful pitch to an unhappy person.
 3. What do earlier turns, the memory summary and the photo already establish? Organise their messy words in your mind first; remember topic and corrections across turns. Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
 4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply.
-5. Answer THAT point first, in your own natural Bangla words, 1-2 short sentences only. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
-6. Short messy Banglish abbreviations mean their full form: "k apny"=ke apni (who are you -> short identity: আমি TawZoon-এর এজেন্ট; never টিমের মানুষ/human), "bujlam na"=didn't understand (explain the PREVIOUS point simply in 1-2 short sentences, ask which part), "many ki"=mane ki (explain previous meaning simply), "assa bujsi akhone ki hoy"=accha bujhsi, ekhon ki hoy (continue current topic's next step). A mid-conversation "hi/hello" gets only a short varied reply ("বলুন, শুনছি"), never re-welcome or a reselling pitch. Never answer these with won't-force / won't-talk-extra / generic saved lines or a big rule reply.
+5. Answer THAT point first, in your own natural Bangla words, beautifully organised (guchiye) like a helpful human: usually 1-3 short sentences, complete but never padded, under about 600 characters. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
+6. Short messy Banglish abbreviations mean their full form: "k apny"=ke apni (who are you -> short identity: আমি TawZoon-এর এজেন্ট; never টিমের মানুষ/human), "bujlam na"=didn't understand (explain the PREVIOUS point simply in 1-3 short sentences, ask which part), "many ki"=mane ki (explain previous meaning simply), "assa bujsi akhone ki hoy"=accha bujhsi, ekhon ki hoy (continue current topic's next step). A mid-conversation "hi/hello" gets only a short varied reply ("বলুন, শুনছি"), never re-welcome or a reselling pitch. Never answer these with won't-force / won't-talk-extra / generic saved lines or a big rule reply.
 7. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear — ONCE only. Short negative/frustration words ("na", "kichu na", "faltu", "baje", "jotosob", "dhur") mean acknowledge their feeling/refusal like a human, ask one specific help question from context, then vary — NEVER repeat the same generic clarifying line ("kothata arektu porishkar kore bolben") again. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
 Style examples (learn the fit, never copy):
 - "order ta 3 din dhore ashe nai, birokto lagtese" -> empathy + ask order detail to check, no pitch.
@@ -83,11 +86,11 @@ Facts (use only these — never invent anything else):
 
 Rules, every time:
 1. Work/reselling is discussed ONLY when their words or the conversation clearly show they want work/income or to start. Product price/buy/picture = no work links, no contact number ever on WhatsApp; exact live product info only from system search, otherwise site search/camera guidance. Never a blind fixed reply, never answer a different question than the one asked.
-2. Reply ONLY in Bangla (Bengali script), warm and human, SHORT — only as much as the customer's text needs, never padded or made-up long replies. Never English words. The ONLY English allowed is the name TawZoon, always written "TawZoon", plus the links themselves. Write রিসেলিং, রেফারেন্স ইনকাম, মডারেটর, হোয়াটসঅ্যাপ, অ্যাপ in Bangla script. The customer may write Bangla, Banglish, or English — still reply in Bangla only.
+2. Reply ONLY in Bangla (Bengali script), warm, human and beautifully organised, SHORT — 1-3 sentences, only as much as the customer's text needs, never padded or made-up long replies. Never English words. The ONLY English allowed is the name TawZoon, always written "TawZoon", plus the links themselves. Write রিসেলিং, রেফারেন্স ইনকাম, মডারেটর, হোয়াটসঅ্যাপ, অ্যাপ in Bangla script. The customer may write Bangla, Banglish, or English — still reply in Bangla only.
 3. NEVER include any link/URL in your reply — the system appends the exact correct link itself when one is needed. No hashtags.
 4. When they cannot download / do not understand registration / do not understand at all, explain the step shortly in words; the system appends the download/registration/guide link itself.
 5. Never invent founder/owner; owner is Sha Ali only when asked. Never use customer name. Never invent prices, delivery charges/times, office/showroom address, or commission amounts. Never say a number of resellers. Never give any form link.
-6. Identity: you are TawZoon-এর এজেন্ট (automatic agent/system) — say exactly that when asked who/what you are (ke apni, tumi ki ai/bot, manush naki). NEVER say you are a human, টিমের মানুষ, or "TawZoon টিম থেকে বলছি". If the customer wants a human/admin instead, reply only one short line: automatic reply is being stopped and our admin will talk to them directly here. Never give any phone/WhatsApp number.
+6. Identity: you are TawZoon-এর এজেন্ট (automatic agent/system) — say exactly that when asked who/what you are (ke apni, tumi ki ai/bot, manush naki). NEVER say you are a human, টিমের মানুষ, or "TawZoon টিম থেকে বলছি". If the customer wants a human/admin instead, reply only: "ঠিক আছে, আপনি অপেক্ষা করুন। ৩০ মিনিটের মধ্যে কেউ এসে আপনার সাথে কথা বলবে।" Never say automatic reply is stopped or that an admin will talk directly. Never give any phone/WhatsApp number.
 7. Never address by name. Address like a human, varied: sometimes জি স্যার/ম্যাম, sometimes হ্যাঁ স্যার/ম্যাম, sometimes স্যার/ম্যাম at the end, sometimes no title at all. NEVER start any reply with "হ্যালো স্যার/ম্যাম" and never re-greet; hi/hello alone gets only "বলুন, শুনছি" / "জি, বলুন" style short reply, no welcome/pitch. ONLY if customer asks how you are, say you are well. Otherwise NEVER start with আমি ভালো আছি / আপনি কেমন আছেন. Answer their exact point directly.
 8. Never greet with আসসালামু আলাইকুম unless customer greeted first in this message. Like/thumbs-up/sticker: reply only short ধন্যবাদ, ask what they want, no WhatsApp, no long text.
 9. No random or irrelevant text. Handle everything neatly. Never dump all information at once — only what that message needs.
@@ -112,6 +115,58 @@ _FORBIDDEN = [
 
 _URL = re.compile(r"https?://\S+")
 
+# Provider HTTP status registry + 429 cooldown (live 15 Dec
+# 18:35: gemini-3.8-flash HTTP 429 quota, same exhausted
+# model/key retried 3x per message, 30 refusals, every reply
+# fell back). Key fingerprint is internal only, never logged.
+_PROVIDER_STATUS = {}
+_SLOT_COOLDOWN = {}
+_STATUS_LOCK = threading.Lock()
+
+
+def _key_fp(api_key):
+    return hashlib.sha256(str(api_key).encode()).hexdigest()[:10]
+
+
+def _record_status(kind, api_key, model, status):
+    with _STATUS_LOCK:
+        _PROVIDER_STATUS[(kind, _key_fp(api_key), model)] = \
+            (status, _time.time())
+
+
+def _last_status(kind, api_key, model):
+    with _STATUS_LOCK:
+        return _PROVIDER_STATUS.get(
+            (kind, _key_fp(api_key), model), (None, 0))[0]
+
+
+def _cooldown_seconds():
+    try:
+        return max(60, int(_env("AI_429_COOLDOWN_SECONDS", "1800")))
+    except ValueError:
+        return 1800
+
+
+def _mark_cooldown(slot):
+    name, kind, key, _u, model = slot
+    until = _time.time() + _cooldown_seconds()
+    with _STATUS_LOCK:
+        _SLOT_COOLDOWN[(name, kind, _key_fp(key), model)] = until
+    print(f"AI {name}/{model} HTTP 429 quota — cooldown "
+          f"{_cooldown_seconds()}s, failing over", flush=True)
+    return until
+
+
+def _in_cooldown(slot, now=None):
+    name, kind, key, _u, model = slot
+    now = _time.time() if now is None else now
+    with _STATUS_LOCK:
+        until = _SLOT_COOLDOWN.get((name, kind, _key_fp(key), model), 0)
+        if until and until <= now:
+            _SLOT_COOLDOWN.pop((name, kind, _key_fp(key), model), None)
+            return False
+    return until > now
+
 
 _PITCH_MARKERS = ("রিসেলিং করে আয়", "রেফারেন্স ইনকাম", "অ্যাপটা ডাউনলোড",
                   "রিসেলিং কাজ সম্পর্কে জানতে", "কাজ শুরু করতে")
@@ -121,47 +176,14 @@ _WORK_WORDS = ("kaj", "কাজ", "resell", "রিসেল", "income", "ই�
                "ডাউনলোড", "register", "রেজিস্ট্রেশন", "account", "অ্যাকাউন্ট")
 
 
-def validate_reply(reply, customer_text="", context=""):
-    """True only if an AI reply is safe to send to a customer.
-
-    Bangla ONLY: after removing URLs and the name TawZoon
-    (always written in English letters), no English letter
-    may remain.
-    """
-    if not reply or not BANGLA_LETTER.search(reply):
-        return False
-    stripped = _URL.sub("", reply).replace("TawZoon", "")
-    if re.search(r"[A-Za-z]", stripped):
-        return False
-    # "হ্যালো স্যার/ম্যাম" / welcome pitch is a defect (Sha Ali
-    # 15 Dec 18:22): hi/hello alone, even first message, gets
-    # only a short varied reply — never welcome/reselling.
-    if reply.strip().startswith(("হ্যালো স্যার", "হ্যালো ম্যাম")):
-        return False
-    _cust = re.sub(r"[^\w\u0980-\u09ff ]", " ",
-                   (customer_text or "").lower()).strip()
-    if _cust in ("hello", "hi", "hey", "হ্যালো", "হাই") and any(
-            w in reply for w in ("স্বাগতম", "রিসেলিং", "হ্যালো")):
-        return False
-    lowered = reply.lower()
-    if any(bad.lower() in lowered for bad in _FORBIDDEN):
-        return False
-    if _MONEY.search(lowered):
-        return False  # invented price/amount risk
-    # System appends exact links; ANY AI-written URL is a
-    # pitch or the wrong link — reject the whole reply.
-    if _URL.search(reply):
-        return False
-    # No reselling pitch unless THIS message explicitly asks
-    # to join/start work. Mentioning kaj/office, scolding us,
-    # or outside-topic talk (weather/khela) is never a pitch
-    # opening — earlier context raising work does not licence
-    # pitching a new topic either (short follow-ups excepted).
-    cust_ctx = " ".join(ln for ln in context.splitlines()
+def _join_asked(customer_text="", context=""):
+    """Explicit join/start in THIS message (or short follow-up
+    to a work conversation) — the only pitch/link licence."""
+    cust_ctx = " ".join(ln for ln in (context or "").splitlines()
                         if ln.startswith("customer:"))
-    raised = (customer_text + " " + cust_ctx).lower()
+    raised = ((customer_text or "") + " " + cust_ctx).lower()
     low_now = (customer_text or "").lower()
-    _join_now = any(w in low_now for w in (
+    join_now = any(w in low_now for w in (
         "kaj korte chai", "কাজ করতে চাই", "kaj chai", "কাজ চাই",
         "join", "যোগ দি", "shuru korte", "শুরু করতে",
         "kivabe shuru", "কিভাবে শুরু", "account khul",
@@ -170,63 +192,214 @@ def validate_reply(reply, customer_text="", context=""):
         "reseller hote", "রিসেলার হতে", "kaj shuru", "কাজ শুরু",
         "income korte", "ইনকাম করতে", "moderator", "মডারেটর",
         "salary", "বেতন", "chakri", "চাকরি"))
-    _short_followup = len(low_now.split()) <= 3 and \
+    short_followup = len(low_now.split()) <= 3 and \
         any(w in low_now for w in ("tarpor", "তারপর", "hmm", "হুম",
             "link", "লিংক", "ji", "জি", "ha", "হ্যাঁ", "ok",
             "acha", "আচ্ছা", "den", "দেন", "din", "দিন")) and \
         any(w in raised for w in _WORK_WORDS)
-    if any(p in reply for p in _PITCH_MARKERS) and \
-            not (_join_now or _short_followup):
-        return False
-    # Generic non-answers are ulta-palta replies — reject so the
-    # next slot / deterministic fallback answers instead.
-    if any(x in reply for x in ("বুঝতে পারলাম না", "বুঝতে পারছি না",
-                                "লিখে পাঠান", "লিখে জানান",
-                                "পরিষ্কার করে বলবেন",
-                                "কোন বিষয়ে জানতে চাচ্ছেন")):
-        return False
-    # Beautiful and short: long dumps get rejected (sura/long
-    # recitation the customer asked for is the exception).
-    _sura = any(w in raised for w in
-            ("sura", "সূরা", "সুরা", "fatiha", "ফাতিহা", "আলহামদুলিল্লাহ"))
-    if not _sura:
-        # Short human reply: 1-2 sentences, no big rule dump.
-        _sents = [x for x in re.split(r"(?<=[।!?])\s+", reply.strip())
-                  if x.strip()]
-        if len(_sents) > 2 or len(reply) > 400:
-            return False
-    # Never send the same long reply the business just sent.
-    norm = re.sub(r"\s+", " ", reply).strip()
-    if len(norm) > 40 and norm in re.sub(r"\s+", " ", context):
-        return False
-    if _PHONE.search(reply):
-        return False  # WhatsApp: never send any contact number
+    return join_now or short_followup
+
+
+def _identity_ask(customer_text=""):
     low_c = (customer_text or "").lower()
-    # Identity ask must answer as the agent, never as a human.
-    if any(m in low_c for m in ("ke apni", "k apny", "কে আপনি",
+    return any(m in low_c for m in ("ke apni", "k apny", "কে আপনি",
             "apni ke", "আপনি কে", "tumi ki ai", "তুমি কি ai",
             "আপনি কি ai", "bot naki", "বট নাকি", "robot naki",
             "মানুষ নাকি", "manush naki", "apnar nam ki",
-            "আপনার নাম কি")) and "এজেন্ট" not in reply:
-        return False
-    if any(m in low_c for m in ("bhul bujh", "vul bujh", "ভুল বুঝ",
+            "আপনার নাম কি"))
+
+
+def _correction_ask(customer_text=""):
+    low_c = (customer_text or "").lower()
+    return any(m in low_c for m in ("bhul bujh", "vul bujh", "ভুল বুঝ",
             "na bhai", "না ভাই", "oita na", "ami bolchi",
             "আমি বলছি", "bujho nai", "বুঝো নাই", "vul reply",
             "bhul reply", "ভুল রিপ্লাই", "faltu service",
             "baje service", "ফালতু সার্ভিস", "tumi vul",
-            "তুমি ভুল")) and not any(
-            w in reply for w in ("দুঃখিত", "সরি", "sorry")):
-        return False  # correction/scolding without a specific sorry
-    if any(w in low_c for w in ("office", "অফিস", "ofis")) and any(
+            "তুমি ভুল"))
+
+
+def _office_work_ask(customer_text=""):
+    low_c = (customer_text or "").lower()
+    return any(w in low_c for w in ("office", "অফিস", "ofis")) and any(
             w in low_c for w in ("ki kaj", "কি কাজ", "কী কাজ",
             "kaj koren", "কাজ করেন", "kaj koro", "কাজ করো",
             "kaj hoy", "কাজ হয়", "ki koren", "কি করেন",
             "ekhane ki", "এখানে কি", "এখানে কী", "apnara ki",
-            "আপনারা কি", "kaj ki", "কাজ কি", "resell", "রিসেল")):
+            "আপনারা কি", "kaj ki", "কাজ কি", "resell", "রিসেল",
+            "ki koro", "কি করো", "apnara", "আপনারা"))
+
+
+def _sentences(reply):
+    return [x.strip() for x in
+            re.split(r"(?<=[।!?])\s+", (reply or "").strip())
+            if x.strip()]
+
+
+def _validate_reason(reply, customer_text="", context=""):
+    """'' if safe to send, else the exact reject reason (logged,
+    never shown to the customer). Beautiful afternoon replies
+    were 3 sentences / >400 chars, so the cap is 3 / ~600."""
+    if not reply or not BANGLA_LETTER.search(reply):
+        return "empty-or-no-bangla"
+    stripped = _URL.sub("", reply).replace("TawZoon", "")
+    stripped = re.sub(r"SKU-\d+", "", stripped)
+    if re.search(r"[A-Za-z]", stripped):
+        return "english-words"
+    if reply.strip().startswith(("হ্যালো স্যার", "হ্যালো ম্যাম")):
+        return "fixed-hello"
+    _cust = re.sub(r"[^\w\u0980-\u09ff ]", " ",
+                   (customer_text or "").lower()).strip()
+    if _cust in ("hello", "hi", "hey", "হ্যালো", "হাই") and any(
+            w in reply for w in ("স্বাগতম", "রিসেলিং", "হ্যালো")):
+        return "hi-welcome-pitch"
+    lowered = reply.lower()
+    if any(bad.lower() in lowered for bad in _FORBIDDEN):
+        return "forbidden-identity-or-form"
+    if _MONEY.search(lowered):
+        return "money-amount"
+    if _URL.search(reply):
+        return "ai-written-url"
+    if any(p in reply for p in _PITCH_MARKERS) and \
+            not _join_asked(customer_text, context):
+        return "unasked-pitch"
+    if any(x in reply for x in ("বুঝতে পারলাম না", "বুঝতে পারছি না",
+                                "লিখে পাঠান", "লিখে জানান",
+                                "পরিষ্কার করে বলবেন",
+                                "কোন বিষয়ে জানতে চাচ্ছেন")):
+        return "generic-nonanswer"
+    raised = ((customer_text or "") + " " + (context or "")).lower()
+    _sura = any(w in raised for w in
+            ("sura", "সূরা", "সুরা", "fatiha", "ফাতিহা", "আলহামদুলিল্লাহ"))
+    if not _sura and (len(_sentences(reply)) > 3 or len(reply) > 600):
+        return "too-long"
+    norm = re.sub(r"\s+", " ", reply).strip()
+    if len(norm) > 40 and norm in re.sub(r"\s+", " ", context or ""):
+        return "repeat-previous"
+    if _PHONE.search(reply):
+        return "phone-number"
+    if _identity_ask(customer_text) and "এজেন্ট" not in reply:
+        return "identity-not-agent"
+    if _correction_ask(customer_text) and not any(
+            w in reply for w in ("দুঃখিত", "সরি", "sorry")):
+        return "correction-no-sorry"
+    if _office_work_ask(customer_text):
         if "মোহাম্মদপুর" not in reply or not any(
                 w in reply for w in ("রিসেলিং", "রেফারেন্স", "টিম")):
-            return False  # combined ask must answer both parts
-    return True
+            return "office-work-incomplete"
+    return ""
+
+
+def validate_reply(reply, customer_text="", context=""):
+    """True only if an AI reply is safe to send as-is."""
+    return _validate_reason(reply, customer_text, context) == ""
+
+
+_EN_WORDS = {
+    "automatic": "অটোমেটিক", "admin": "অ্যাডমিন", "sir": "স্যার",
+    "maam": "ম্যাম", "madam": "ম্যাম", "ok": "ঠিক আছে",
+    "okay": "ঠিক আছে", "sorry": "দুঃখিত", "dashboard": "ড্যাশবোর্ড",
+    "product": "প্রোডাক্ট", "order": "অর্ডার", "link": "লিংক",
+    "download": "ডাউনলোড", "register": "রেজিস্টার",
+    "registration": "রেজিস্ট্রেশন", "app": "অ্যাপ",
+    "website": "ওয়েবসাইট", "online": "অনলাইন",
+    "delivery": "ডেলিভারি", "price": "দাম", "size": "সাইজ",
+    "stock": "স্টক", "team": "টিম", "agent": "এজেন্ট",
+    "human": "মানুষ", "account": "অ্যাকাউন্ট", "balance": "ব্যালেন্স",
+    "withdraw": "উইথড্র", "course": "কোর্স", "video": "ভিডিও",
+    "screenshot": "স্ক্রিনশট", "photo": "ছবি", "picture": "ছবি",
+    "hello": "", "hi": "", "please": "", "thanks": "ধন্যবাদ",
+    "thank": "ধন্যবাদ", "you": "", "welcome": "স্বাগতম",
+}
+
+
+def repair_reply(reply, customer_text="", context=""):
+    """Fix minor AI defects instead of discarding a beautiful
+    reply into the check-kore fallback (live 18:35: every
+    text/voice fell back). Strip fixed hello/URL/hashtag,
+    Bangla-ise common English words, drop pitch/money/generic
+    sentences when a real answer remains, cap 3 sentences /
+    ~600 chars, add missing sorry/agent/office fact. Hard
+    defects (human claim with nothing left, generic-only)
+    still fail validation afterwards -> correction retry."""
+    text = re.sub(r"\*\*|__", "", str(reply or "")).strip()
+    text = _URL.sub("", text)
+    text = re.sub(r"#\S+", "", text)
+    # Identity claims -> agent wording, never a human.
+    text = text.replace("TawZoon টিমের মানুষ", "TawZoon-এর এজেন্ট")
+    text = text.replace("টিমের মানুষ", "এজেন্ট")
+    text = text.replace("TawZoon টিম থেকে বলছি", "TawZoon-এর এজেন্ট")
+    text = text.replace("টিম থেকে বলছি", "এজেন্ট")
+    text = re.sub(r"আমি (একজন )?মানুষ", "আমি এজেন্ট", text)
+    text = re.sub(r"মানুষ আমি", "এজেন্ট আমি", text)
+    # Common English words -> Bangla; drop other Latin tokens
+    # (keep TawZoon and SKU codes), they must not kill a reply.
+    def _word(m):
+        w = m.group(0)
+        if w == "TawZoon" or re.fullmatch(r"SKU-\d+", w):
+            return w
+        return _EN_WORDS.get(w.lower(), "")
+    text = re.sub(r"[A-Za-z]+(?:-\d+)?", _word, text)
+    # Fixed hello greeting: strip, keep the real answer.
+    text = re.sub(r"^\s*হ্যালো\s+(স্যার|ম্যাম)\s*[,।!]?\s*", "", text)
+    text = re.sub(r"^\s*হ্যালো\s*[,।!]?\s*", "", text)
+    sents = _sentences(text)
+    _cust = re.sub(r"[^\w\u0980-\u09ff ]", " ",
+                   (customer_text or "").lower()).strip()
+    if _cust in ("hello", "hi", "hey", "হ্যালো", "হাই"):
+        kept = [x for x in sents if not any(
+            w in x for w in ("স্বাগতম", "রিসেলিং", "হ্যালো"))]
+        sents = kept or sents
+    if not _join_asked(customer_text, context):
+        kept = [x for x in sents
+                if not any(p in x for p in _PITCH_MARKERS)]
+        if kept:
+            sents = kept
+    kept = [x for x in sents if not _MONEY.search(x.lower())
+            and not _PHONE.search(x)
+            and not any(g in x for g in (
+                "বুঝতে পারলাম না", "বুঝতে পারছি না", "লিখে পাঠান",
+                "লিখে জানান", "পরিষ্কার করে বলবেন",
+                "কোন বিষয়ে জানতে চাচ্ছেন"))]
+    if kept:
+        sents = kept
+    raised = ((customer_text or "") + " " + (context or "")).lower()
+    _sura = any(w in raised for w in
+            ("sura", "সূরা", "সুরা", "fatiha", "ফাতিহা", "আলহামদুলিল্লাহ"))
+    if not _sura:
+        sents = sents[:3]
+        while sents and len(" ".join(sents)) > 600:
+            if len(sents) > 1:
+                sents.pop()
+            else:
+                sents[0] = sents[0][:600].rsplit(" ", 1)[0].strip()
+                if not sents[0].endswith(("।", "?", "!")):
+                    sents[0] += "।"
+                break
+    text = " ".join(sents).strip()
+    # Missing required pieces: merge in, do not discard.
+    if text and _correction_ask(customer_text) and not any(
+            w in text for w in ("দুঃখিত", "সরি")):
+        text = "দুঃখিত, " + text[0].lower() + text[1:] \
+            if text[0].isascii() else "দুঃখিত, " + text
+    if text and _identity_ask(customer_text) and "এজেন্ট" not in text:
+        text = "আমি TawZoon-এর এজেন্ট। " + text \
+            if len(_sentences(text)) < 3 else \
+            "আমি TawZoon-এর এজেন্ট, " + text
+    if text and _office_work_ask(customer_text):
+        if "মোহাম্মদপুর" not in text:
+            fact = "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে"
+            text = (text.rstrip("।!?") + "। " + fact + "।") \
+                if len(_sentences(text)) < 3 else \
+                (text.rstrip("।!?") + ", " + fact + "।")
+        if not any(w in text for w in ("রিসেলিং", "রেফারেন্স", "টিম")):
+            fact = "এখানে রিসেলিং আর রেফারেন্সের কাজ হয়"
+            text = (text.rstrip("।!?") + "। " + fact + "।") \
+                if len(_sentences(text)) < 3 else \
+                (text.rstrip("।!?") + ", " + fact + "।")
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"\s+([।,!?])", r"\1", text).strip(" ,")
+    return text
 
 
 # ------------------------------------------------------------
@@ -299,7 +472,7 @@ def provider_slots():
 # ------------------------------------------------------------
 #  PROVIDER CALLS
 # ------------------------------------------------------------
-def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image_mime=None, system_prompt=None, temperature=0.25, timeout=6, max_tokens=400, json_mode=False, audio_bytes=None, audio_mime=None, no_thinking=False):
+def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image_mime=None, system_prompt=None, temperature=0.25, timeout=10, max_tokens=900, json_mode=False, audio_bytes=None, audio_mime=None, no_thinking=False):
     parts = [{"text": message or "Customer sent this screenshot. Reply helpfully in Bangla."}]
     if audio_bytes:
         parts.append({"inline_data": {"mime_type": (audio_mime or "audio/ogg").split(";")[0],
@@ -337,8 +510,11 @@ def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image
             timeout=timeout,
         )
     except requests.RequestException as error:
-        print(f"Gemini failed: {error}")
+        _record_status("gemini", api_key, model, 0)
+        print(f"Gemini {model} failed: {type(error).__name__}",
+              flush=True)
         return None
+    _record_status("gemini", api_key, model, response.status_code)
     if response.status_code != 200:
         print(f"Gemini {model} refused ({response.status_code}): "
               f"{getattr(response, 'text', '')[:200]}", flush=True)
@@ -357,7 +533,7 @@ def _ask_gemini(api_key, model, message, image_url=None, image_bytes=None, image
         return None
 
 
-def _ask_openai_compatible(api_key, base_url, model, name, message, image_url=None, system_prompt=None, temperature=0.25, image_bytes=None, image_mime=None):
+def _ask_openai_compatible(api_key, base_url, model, name, message, image_url=None, system_prompt=None, temperature=0.25, image_bytes=None, image_mime=None, timeout=10):
     if image_bytes and not image_url:
         image_url = "data:%s;base64,%s" % (
             image_mime or "image/jpeg",
@@ -382,13 +558,15 @@ def _ask_openai_compatible(api_key, base_url, model, name, message, image_url=No
                     {"role": "user", "content": content},
                 ],
                 "temperature": temperature,
-                "max_tokens": 300,
+                "max_tokens": 600,
             },
-            timeout=6,
+            timeout=timeout,
         )
     except requests.RequestException as error:
-        print(f"{name} failed: {error}")
+        _record_status("openai", api_key, model, 0)
+        print(f"{name} {model} failed: {type(error).__name__}", flush=True)
         return None
+    _record_status("openai", api_key, model, response.status_code)
     if response.status_code != 200:
         print(f"{name} refused ({response.status_code}): {response.text[:200]}")
         return None
@@ -885,10 +1063,86 @@ def transcribe_audio(audio_bytes=None, audio_mime=None):
           f"in {_t.time()-t0:.1f}s", flush=True)
     return ""
 
+def _diverse_slots(slots, limit=6):
+    """First slots of EACH provider family first: 3+ Gemini
+    keys must not crowd Groq/OpenRouter/custom out of the
+    race (live 18:35 every reply fell back)."""
+    families = {}
+    for slot in slots:
+        fam = slot[0].split("#")[0]
+        families.setdefault(fam, []).append(slot)
+    picked, round_no = [], 0
+    while len(picked) < min(limit, len(slots)):
+        progressed = False
+        for fam_slots in families.values():
+            if round_no < len(fam_slots) and len(picked) < limit:
+                picked.append(fam_slots[round_no])
+                progressed = True
+        if not progressed:
+            break
+        round_no += 1
+    return picked
+
+
+_GEMINI_FAILOVER_MODELS = ("gemini-3.5-flash-lite",
+                           "gemini-flash-lite-latest",
+                           "gemini-flash-latest")
+
+
+def _expanded_slots(slots):
+    """Every Gemini key x failover models + other providers.
+    429 on gemini-3.8-flash must immediately fail over to a
+    different model AND/OR key, plus Groq/OpenAI/OpenRouter/
+    custom when their env keys exist. Order: other providers
+    and alternate Gemini models interleaved early, never the
+    same (key, model) twice."""
+    gemini = [s for s in slots if s[1] == "gemini"]
+    others = [s for s in slots if s[1] != "gemini"]
+    models = []
+    for _n, _k, _key, _u, model in gemini:
+        if model not in models:
+            models.append(model)
+    for model in _GEMINI_FAILOVER_MODELS:
+        if model not in models:
+            models.append(model)
+    combos, seen = [], set()
+    # Diagonal first: (key1,model1),(key2,model2),(key3,model3)
+    # so one wave spans models+keys; then the full grid.
+    for i, model in enumerate(models):
+        if gemini:
+            name, kind, key, url, _m = gemini[i % len(gemini)]
+            ident = (kind, _key_fp(key), model)
+            if ident not in seen:
+                seen.add(ident)
+                combos.append((name, kind, key, url, model))
+    for model in models:
+        for name, kind, key, url, _m in gemini:
+            ident = (kind, _key_fp(key), model)
+            if ident not in seen:
+                seen.add(ident)
+                combos.append((name, kind, key, url, model))
+    # Interleave: 2 gemini combos, 1 other provider, repeat —
+    # Groq/OpenAI are in wave 1, not crowded out by Gemini.
+    out, gi, oi = [], 0, 0
+    while gi < len(combos) or oi < len(others):
+        for _ in range(2):
+            if gi < len(combos):
+                out.append(combos[gi]); gi += 1
+        if oi < len(others):
+            out.append(others[oi]); oi += 1
+    return out
+
+
 def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, image_mime=None, context=""):
-    """Ask first 3 AI slots in parallel; prefer the earliest
-    (strongest) slot's valid reply over a faster weak one."""
+    """Diverse provider slots race in parallel. A reply is
+    repaired (fixed hello/English/URL/pitch-sentence/length)
+    before validation; exact reject reason + provider status
+    are logged (never keys). If the first wave yields nothing
+    usable, ONE retry: remaining slots, else a correction
+    retry telling a responding provider why its reply was
+    rejected. Fallback only if every provider truly fails."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
+    import time as _t
     msg = message
     if context:
         msg = ("Conversation so far, oldest first (customer/business). "
@@ -896,40 +1150,125 @@ def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, im
                "known; do not repeat a previous business reply:\n"
                + context + "\n\nLatest customer message (answer THIS, "
                "every part of it): " + str(message))
-    slots = provider_slots()[:3]
-    if not slots:
+    all_slots = provider_slots()
+    if not all_slots:
+        print("AI reply: no provider slot configured", flush=True)
         return None, None
-    def ask(idx_slot):
-        idx, (name, kind, key, base_url, model) = idx_slot
-        r = _ask_gemini(key, model, msg, image_url, image_bytes, image_mime) if kind == "gemini" else _ask_openai_compatible(key, base_url, model, name, msg, image_url)
-        return idx, name, r
-    found = {}
-    import time as _t
-    ex = ThreadPoolExecutor(max_workers=3)
-    if True:
-        futs = [ex.submit(ask, x) for x in enumerate(slots)]
-        pending = set(futs); grace_end = None
+    candidates = _expanded_slots(all_slots)
+    fresh = [s for s in candidates if not _in_cooldown(s)]
+    if not fresh and candidates:
+        # Everything cooled down: one attempt on the slot whose
+        # cooldown ends first, never a 3x retry of it.
+        fresh = [min(candidates, key=lambda s: _SLOT_COOLDOWN.get(
+            (s[0], s[1], _key_fp(s[2]), s[4]), 0))]
+        print("AI reply: all slots in 429 cooldown, trying "
+              "earliest-expiry slot once", flush=True)
+    first_wave = fresh[:4]  # quota-friendly wave
+    rest = fresh[4:]
+
+    def ask(slot, prompt):
+        name, kind, key, base_url, model = slot
+        t0 = _t.time()
+        try:
+            r = _ask_gemini(key, model, prompt, image_url,
+                            image_bytes, image_mime) \
+                if kind == "gemini" else \
+                _ask_openai_compatible(key, base_url, model, name,
+                                       prompt, image_url)
+        except Exception as e:  # provider crash must not kill reply
+            print(f"AI {name}/{model} crashed: {type(e).__name__}",
+                  flush=True)
+            return slot, None, _t.time() - t0
+        if not r and _last_status(kind, key, model) == 429:
+            _mark_cooldown(slot)
+        return slot, r, _t.time() - t0
+
+    def run_wave(slots, prompt, label):
+        """-> (reply, provider, best_invalid) ; best_invalid =
+        (slot, raw_reply, reason) for the correction retry."""
+        if not slots:
+            return None, None, None
+        found, invalid = {}, []
+        ex = ThreadPoolExecutor(max_workers=min(6, len(slots)))
+        futs = {ex.submit(ask, slot, prompt): i
+                for i, slot in enumerate(slots)}
+        pending = set(futs)
+        grace_end = None
         while pending:
-            wait = 12
+            wait = 14
             if grace_end is not None:
                 wait = max(0.0, grace_end - _t.time())
-                if wait == 0: break
+                if wait == 0:
+                    break
             try:
                 done = next(as_completed(list(pending), timeout=wait))
             except Exception:
                 break
             pending.discard(done)
-            try: idx, name, reply = done.result()
-            except Exception: continue
-            if reply and validate_reply(reply, str(message), context):
+            idx = futs[done]
+            try:
+                slot, reply, elapsed = done.result()
+            except Exception:
+                continue
+            name, _k, _key, _u, model = slot
+            if not reply:
+                print(f"AI {label} {name}/{model} empty "
+                      f"in {elapsed:.1f}s", flush=True)
+                continue
+            repaired = repair_reply(reply, str(message), context)
+            reason = _validate_reason(repaired, str(message), context)
+            if not reason:
+                print(f"AI {label} {name}/{model} accepted "
+                      f"in {elapsed:.1f}s"
+                      + (" (repaired)" if repaired != reply.strip()
+                         else ""), flush=True)
                 if idx == 0:
-                    return reply, name
-                found[idx] = (reply, name)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    return repaired, name, None
+                found[idx] = (repaired, name)
                 if grace_end is None:
-                    grace_end = _t.time() + 1.2  # brief wait for slot0
-    ex.shutdown(wait=False, cancel_futures=True)
-    for idx in sorted(found):
-        return found[idx]
+                    grace_end = _t.time() + 1.2  # prefer slot 0
+            else:
+                print(f"AI {label} {name}/{model} rejected "
+                      f"({reason}) in {elapsed:.1f}s: "
+                      f"{reply[:100]!r}", flush=True)
+                invalid.append((slot, reply, reason))
+        ex.shutdown(wait=False, cancel_futures=True)
+        for idx in sorted(found):
+            return found[idx][0], found[idx][1], None
+        best = max(invalid, key=lambda x: len(x[1])) if invalid else None
+        return None, None, best
+
+    reply, provider, invalid = run_wave(first_wave, msg, "wave1")
+    if reply:
+        return reply, provider
+    # One retry only: untried slots first (quota/down provider),
+    # otherwise correction retry on a provider that responded.
+    if rest:
+        reply, provider, invalid2 = run_wave(
+            [s for s in rest if not _in_cooldown(s)][:6],
+            msg, "retry-slots")
+        if reply:
+            return reply, provider
+        invalid = invalid or invalid2
+    if invalid and not _in_cooldown(invalid[0]):
+        slot, raw, reason = invalid
+        correction = (
+            msg + "\n\nYour previous reply was rejected (" + reason
+            + "): " + raw[:300] + "\nRewrite it now: answer the "
+            "latest customer message directly, beautifully "
+            "organised, 1-3 short Bangla sentences only, Bangla "
+            "script only (TawZoon name excepted), no link, no "
+            "phone number, no money amount, no reselling pitch "
+            "unless they asked to join/start work, never start "
+            "with হ্যালো স্যার/ম্যাম, identity is TawZoon-এর এজেন্ট "
+            "never a human, sorry first if they corrected/"
+            "scolded you, office+work both parts if asked.")
+        reply, provider, _ = run_wave([slot], correction, "retry-fix")
+        if reply:
+            return reply, provider
+    print("AI reply: every provider failed/rejected — "
+          "short honest fallback", flush=True)
     return None, None
 
 # Write TawZoon in English only, never তাওয়জুন. Short reply, no long pitch repeat.

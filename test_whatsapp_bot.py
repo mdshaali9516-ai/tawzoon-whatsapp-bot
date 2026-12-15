@@ -171,15 +171,17 @@ check("handoff reply no number", r and "01337176925" not in r[0][1], r)
 check("handoff pause", len(send(payload("hello", wa="8801700000014", name="Rahim"))) == 0)
 # live-fail phrasing: spaces in "manush er sathe" must still hand off
 r = send(payload("manush er sathe kotha bolbo", wa="8801700000603", name="Rahim"))
-check("handoff manush er sathe", r and "automatic reply বন্ধ" in r[0][1]
-      and "অ্যাডমিন সরাসরি" in r[0][1]
+check("handoff manush er sathe", r and "আপনি অপেক্ষা করুন" in r[0][1]
+      and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
+      and "automatic reply বন্ধ" not in r[0][1]
+      and "অ্যাডমিন সরাসরি" not in r[0][1]
       and "আমি কথা বলছি" not in r[0][1] and "01337176925" not in r[0][1], r)
 check("handoff manush er sathe pause",
       len(send(payload("hello", wa="8801700000603", name="Rahim"))) == 0)
 check("handoff other chat unaffected",
       len(send(payload("hello", wa="8801700000604", name="Rahim"))) == 1)
 r = send(payload("মানুষের সাথে কথা বলবো", wa="8801700000605", name="Rahim"))
-check("handoff bangla", r and "অ্যাডমিন সরাসরি" in r[0][1]
+check("handoff bangla", r and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
       and "01337176925" not in r[0][1], r)
 # tumi ki AI: evasive, never reveal AI (unchanged rule)
 r = send(payload("tumi ki AI", wa="8801700000606", name="Rahim"))
@@ -556,7 +558,7 @@ check("pai nai product not link resend",
       r and "আবার পাঠিয়ে দিচ্ছি" not in r[0][1] and "download" not in r[0][1], r)
 r = send(payload("malik er sathe kotha bolbo", wa="8801700005008", name="Rahim"))
 check("malik talk is handoff not owner name",
-      r and "শা আলী" not in r[0][1] and "automatic reply বন্ধ" in r[0][1], r)
+      r and "শা আলী" not in r[0][1] and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1], r)
 bot.get_ai_reply = _mock_ai("কাজটা এখান থেকেই শুরু করতে পারবেন।")
 r = send(payload("office e giye kaj korte chai", wa="8801700005009", name="Rahim"))
 check("office mention not office-only answer",
@@ -618,7 +620,7 @@ ai._ask_gemini=_orig_gemini
 # voice fail: 1st resend, 2nd varied+handoff, 3rd human has it
 bot.transcribe_audio=lambda b,m:""
 _r=[send(payload(mtype="audio",extra={"audio":{"id":f"vf{i}"}},wa="8801700007777",name="Rahim")) for i in range(3)]
-check("voice fail 1st+2nd varied, 3rd silent",sum(len(x) for x in _r)==2 and _r[0][0][1]!=_r[1][0][1] and "অ্যাডমিন সরাসরি" in _r[1][0][1],_r)
+check("voice fail 1st+2nd varied, 3rd silent",sum(len(x) for x in _r)==2 and _r[0][0][1]!=_r[1][0][1] and "৩০ মিনিটের মধ্যে কেউ এসে" in _r[1][0][1],_r)
 # hoodie category price: ask which, no generic picture template
 bot.search_live_product_result=lambda t:("not_found",None)
 r=send(payload("ami ekta hoodie kinte chai dam koto hobe",wa="8801700007778",name="Rahim"))
@@ -951,8 +953,10 @@ for _i,_txt in enumerate(_handoff_variants):
     _wa=f"88017000106{_i:02d}"
     _t0=time.time(); r=send(payload(_txt,wa=_wa,name="Rahim"))
     check(f"handoff variant {_i} one short reply 30min",r and len(r)==1
-          and "automatic reply বন্ধ" in r[0][1]
-          and "অ্যাডমিন সরাসরি" in r[0][1]
+          and "আপনি অপেক্ষা করুন" in r[0][1]
+          and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
+          and "automatic reply বন্ধ" not in r[0][1]
+          and "অ্যাডমিন সরাসরি" not in r[0][1]
           and "01337176925" not in r[0][1]
           and "টিমের মানুষ" not in r[0][1]
           and 1790 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 1805,r)
@@ -981,7 +985,7 @@ check("handoff paused helper fake time",
 bot.transcribe_audio=lambda b,m:"bot er sathe kotha bolte chai na, admin er sathe kotha bolbo"
 _wa="8801700010610"; _t0=time.time()
 r=send(payload(mtype="audio",extra={"audio":{"id":"hp3"}},wa=_wa,name="Rahim"))
-check("voice handoff 30min",r and "automatic reply বন্ধ" in r[0][1]
+check("voice handoff 30min",r and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
       and 1790 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 1805,r)
 # single faltu / single faltu service: NO 30-min pause
 for _i,_txt in enumerate(("faltu","faltu service")):
@@ -995,13 +999,13 @@ _wa="8801700010630"
 r1=send(payload("khub birokto lagtese",wa=_wa,name="Rahim"))
 r2=send(payload("ekdom faltu service",wa=_wa,name="Rahim"))
 check("repeated strong annoyed handoff",r1 and r2
-      and "দুঃখিত" in r2[0][1] and "automatic reply বন্ধ" in r2[0][1]
+      and "দুঃখিত" in r2[0][1] and "৩০ মিনিটের মধ্যে কেউ এসে" in r2[0][1]
       and _wa in bot.HUMAN_HANDOFF_PAUSED
       and send(payload("hello",wa=_wa,name="Rahim"))==[],(r1,r2))
 _wa="8801700010631"
 r=send(payload("khub birokto, ar reply dio na",wa=_wa,name="Rahim"))
 check("strong annoyed + stop handoff",r
-      and "automatic reply বন্ধ" in r[0][1]
+      and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
       and _wa in bot.HUMAN_HANDOFF_PAUSED,r)
 # owner manual 1-min pause separate: echo does not shorten handoff
 _wa="8801700010631"; _exp=bot.HUMAN_HANDOFF_PAUSED[_wa]
@@ -1055,8 +1059,9 @@ for _q in ("hi","k apny","bujlam na","many ki.","assa bujsi akhone ki hoy",
           and "download" not in _r and "register" not in _r,_r)
 check("AI called for every conversational topic",len(_calls)==10,_calls)
 # validation: short 1-2 sentences, no AI links/pitch/fixed hello
-check("validation rejects long 3-sentence AI",
-      not ai.validate_reply("একটা কথা। আরেকটা কথা। তৃতীয় কথা।","hi","")
+check("validation 3-sentence beautiful ok, 4 rejected",
+      ai.validate_reply("একটা কথা। আরেকটা কথা। তৃতীয় কথা।","hi","")
+      and not ai.validate_reply("এক। দুই। তিন। চার।","hi","")
       and not ai.validate_reply("বলুন। https://tawzoon.ai.studio/","hi","")
       and not ai.validate_reply("হ্যালো স্যার, বলুন।","hi","")
       and ai.validate_reply("বলুন, শুনছি।","hi",""),"")
@@ -1069,6 +1074,123 @@ check("AI down short honest varied no pitch",
       _r1!=_r2 and len(_r1)<60 and "download" not in _r1
       and "রিসেলিং" not in _r1 and "পরিষ্কার করে" not in _r1,(_r1,_r2))
 bot.get_ai_reply=_mock_ai_understand
+
+# --- AI reply repair/retry (live 18:35 all fallback) ---
+check("repair strips fixed hello keeps answer",
+      ai.repair_reply("হ্যালো স্যার, অফিস মোহাম্মদপুর, ঢাকায়। এখানে রিসেলিংয়ের কাজ হয়।",
+          "office kothay ki kaj koren","").startswith("অফিস মোহাম্মদপুর")
+      and ai.validate_reply(ai.repair_reply(
+          "হ্যালো স্যার, অফিস মোহাম্মদপুর, ঢাকায়। এখানে রিসেলিংয়ের কাজ হয়।",
+          "office kothay ki kaj koren",""),
+          "office kothay ki kaj koren",""),"")
+check("repair english/url/pitch sentence",
+      ai.validate_reply(ai.repair_reply(
+          "বলুন, dashboard link টা দেখুন https://tawzoon.ai.studio/ । রিসেলিং করে আয় করতে পারবেন।",
+          "dashboard kothay",""),"dashboard kothay",""),"")
+check("repair identity human to agent",
+      "TawZoon-এর এজেন্ট" in ai.repair_reply(
+          "আমি TawZoon টিমের মানুষ, বলুন।","k apny","")
+      and ai.validate_reply(ai.repair_reply(
+          "আমি TawZoon টিমের মানুষ, বলুন।","k apny",""),"k apny",""),"")
+check("repair adds sorry and office facts",
+      ai.validate_reply(ai.repair_reply("অফিসটা ঢাকায়।",
+          "tumi vul reply diso, office kothay ki kaj koren",""),
+          "tumi vul reply diso, office kothay ki kaj koren",""),"")
+check("validate reason exact",
+      ai._validate_reason("হ্যালো স্যার, বলুন।","hi","")=="fixed-hello"
+      and ai._validate_reason("এক। দুই। তিন। চার।","hi","")=="too-long"
+      and ai._validate_reason("বলুন।","hi","")=="","")
+check("600 char beautiful allowed",
+      ai.validate_reply("গুছিয়ে বলছি, " + "কথাটা সহজ করে বুঝিয়ে দিচ্ছি, " * 12 + "শেষে ঠিকটা জানাচ্ছি।","hi",""),"")
+# diverse slots: Groq not crowded out by Gemini keys
+_div=ai._diverse_slots([(f"Gemini#{i}","gemini",f"k{i}","","m") for i in range(1,8)]
+    +[("Groq#1","openai","g","u","m"),("OpenRouter","openai","o","u","m")],limit=6)
+check("diverse slots include groq+openrouter",
+      any(x[0]=="Groq#1" for x in _div)
+      and any(x[0]=="OpenRouter" for x in _div),_div)
+# correction retry: first reply generic-only, retry fixes it
+_orig_slots2,_orig_gem=ai.provider_slots,ai._ask_gemini
+ai.provider_slots=lambda:[("Gemini#1","gemini","k1","","m")]
+_retry_calls=[]
+def _retry_gem(key,model,msg,*a,**k):
+    _retry_calls.append(msg)
+    if "rejected" not in msg:
+        return "কথাটা আরেকটু পরিষ্কার করে বলবেন?"
+    return "জি, অফিস মোহাম্মদপুর, ঢাকায়। এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।"
+ai._ask_gemini=_retry_gem
+_r,_prov=ai.get_ai_reply("office kothay ki kaj koren")
+check("correction retry once fixes rejected reply",
+      _r and "মোহাম্মদপুর" in _r
+      and sum("rejected" in c for c in _retry_calls)==1,(_r,_retry_calls))
+# remaining-slot retry: wave1 empty, untried slot answers
+ai.provider_slots=lambda:[(f"Gemini#{i}","gemini",f"k{i}","","m") for i in range(1,9)]
+ai._ask_gemini=lambda key,*a,**k: ("জি, বলুন, শুনছি।" if key=="k7" else None)
+_r,_prov=ai.get_ai_reply("hi")
+check("retry untried slots before fallback",_r=="জি, বলুন, শুনছি।",_r)
+# all providers truly down -> None (fallback only then)
+ai._ask_gemini=lambda *a,**k: None
+check("all providers down returns none",ai.get_ai_reply("hi")==(None,None),"")
+ai.provider_slots,ai._ask_gemini=_orig_slots2,_orig_gem
+# handoff exact wording, no automatic/admin-sorasori anywhere
+check("handoff wording exact substance",
+      bot._start_human_handoff("8801700010999","explicit")
+      =="ঠিক আছে, আপনি অপেক্ষা করুন। ৩০ মিনিটের মধ্যে কেউ এসে আপনার সাথে কথা বলবে।"
+      and "automatic" not in __import__("faq").HANDOFF_REPLY
+      and "অ্যাডমিন সরাসরি" not in __import__("faq").HANDOFF_REPLY,"")
+
+
+# --- 429 quota failover (Railway logs 18:35) + communication ---
+ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear()
+_orig_slots3,_orig_gem3,_orig_oai=ai.provider_slots,ai._ask_gemini,ai._ask_openai_compatible
+ai.provider_slots=lambda:[("Gemini#1","gemini","k1","","gemini-3.8-flash"),
+    ("Gemini#2","gemini","k2","","gemini-3.8-flash"),
+    ("Groq#1","openai","g1","https://groq.example/v1","llama-test")]
+_tried=[]
+def _quota_gem(key,model,msg,*a,**k):
+    _tried.append((key,model))
+    if model=="gemini-3.8-flash":
+        ai._record_status("gemini",key,model,429); return None
+    return "জি, অফিস মোহাম্মদপুর, ঢাকায়। এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।"
+ai._ask_gemini=_quota_gem
+ai._ask_openai_compatible=lambda *a,**k: "জি, বলুন, শুনছি।"
+_r,_prov=ai.get_ai_reply("office kothay ki kaj koren")
+check("429 fails over to other model, reply not fallback",
+      _r and "মোহাম্মদপুর" in _r
+      and any(m!="gemini-3.8-flash" for _k,m in _tried),(_r,_tried))
+check("429 slot in cooldown, not retried same model/key",
+      ai._in_cooldown(("Gemini#1","gemini","k1","","gemini-3.8-flash"))
+      and _tried.count(("k1","gemini-3.8-flash"))==1,_tried)
+_tried.clear()
+_r,_prov=ai.get_ai_reply("office kothay ki kaj koren")
+check("cooled 429 slot skipped next message",
+      _r and ("k1","gemini-3.8-flash") not in _tried
+      and ("k2","gemini-3.8-flash") not in _tried,(_r,_tried))
+ai._SLOT_COOLDOWN.clear(); ai._PROVIDER_STATUS.clear()
+ai.provider_slots,ai._ask_gemini,ai._ask_openai_compatible=_orig_slots3,_orig_gem3,_orig_oai
+# communication only: work/join beautiful + exactly 3 links;
+# section = own link only; outside topic stays in topic
+bot.get_ai_reply=lambda text,context="",**k:(
+    "কাজটা ঘরে বসেই শুরু করতে পারবেন। প্রোডাক্ট শেয়ার করে অর্ডার এলেই আপনার আয় হবে, রেফারেন্স থেকেও আয় আছে। নিচের ধাপগুলো একে একে করুন।","mock")
+_r=bot.build_reply("ami kaj korte chai, kivabe shuru korbo",context="")
+check("work join beautiful + 3 links once",
+      _r.count("tawzoon.ai.studio/download")==1
+      and _r.count("tawzoon.ai.studio/register")==1
+      and _r.count("youtube.com/shorts")==1
+      and "ঘরে বসেই" in _r,_r)
+bot.get_ai_reply=lambda text,context="",**k:(
+    "ড্যাশবোর্ডে ঢুকলেই ব্যালেন্স আর আয়ের হিসাব দেখতে পারবেন।","mock")
+_r=bot.build_reply("dashboard link den",context="")
+check("section dashboard own link only",
+      "tawzoon.ai.studio/dashboard" in _r
+      and "download" not in _r and "register" not in _r,_r)
+bot.get_ai_reply=lambda text,context="",**k:(
+    "আজকের আবহাওয়ার ঠিক খবরটা আমার কাছে নাই। বাইরে বের হলে ছাতা সাথে রাখলে ভালো হবে।","mock")
+_r=bot.build_reply("ajke weather kemon hobe",context="")
+check("outside topic in-topic no pitch/links",
+      "আবহাওয়া" in _r and "রিসেলিং" not in _r
+      and "tawzoon.ai.studio" not in _r,_r)
+bot.get_ai_reply=_mock_ai_understand
+
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)
