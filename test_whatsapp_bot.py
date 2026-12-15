@@ -83,8 +83,21 @@ check("button text", r and "download" in r[0][1], r)
 r = send(payload(mtype="interactive", extra={"interactive": {"type": "button_reply",
     "button_reply": {"id": "1", "title": "hello"}}}, wa="8801700000009", name="Rahim"))
 check("interactive reply", bool(r), r)
-r = send(payload(mtype="audio", extra={"audio": {"id": "a1"}}, wa="8801700000010", name="Rahim"))
-check("audio asks write", r and "লিখে" in r[0][1], r)
+bot.transcribe_audio=lambda b,m:"ami kaj korte cai"
+r = send(payload(mtype="audio", extra={"audio": {"id": "a1","mime_type":"audio/ogg; codecs=opus"}}, wa="8801700000010", name="Rahim"))
+check("voice understood work links", r and "tawzoon.ai.studio/download" in r[0][1] and "লিখে" not in r[0][1], r)
+bot.transcribe_audio=lambda b,m:""
+r = send(payload(mtype="audio", extra={"audio": {"id": "a2"}}, wa="8801700000010", name="Rahim"))
+check("voice fail asks resend not write", r and "ভয়েসটা" in r[0][1] and "লিখে" not in r[0][1], r)
+# Manik context: quoted photo availability, repeated asks one reply, no pitch
+bot.RECENT_IMAGES["8801700000999"]={"bytes":b"fakejpg","mime":"image/jpeg","media_id":"jeans","caption":"","at":time.time(),"answered_at":time.time()}
+bot.visual_search_live=lambda b,m:("not_found",None,["jeans"])
+r1=send(payload("এটা কি নাই",wa="8801700000999",name="Manik",extra={"context":{"id":"wamid.jeans"}}))
+r2=send(payload("এটা আছে নি",wa="8801700000999",name="Manik"))
+check("quoted availability one reply no pitch",len(r1)==1 and r2==[] and "download" not in r1[0][1] and "register" not in r1[0][1] and "দেখতে পাই নাই" not in r1[0][1],(r1,r2))
+bot.transcribe_audio=lambda b,m:"এটা আছে নি"
+r3=send(payload(mtype="audio",extra={"audio":{"id":"a3"}},wa="8801700000999",name="Manik"))
+check("voice availability duplicate suppressed",r3==[],r3)
 
 # dedupe
 p = payload("hello", wa="8801700000011", name="Rahim")
@@ -422,6 +435,14 @@ bot.RECENT_IMAGES.clear(); bot.RECENT_TRIGGERS.clear()
 r=send(payload("ata ase",wa="8801700009102",name="Rahim"))
 check("followup no image asks photo no pitch",r and "ছবিটা আবার পাঠাবেন" in r[0][1] and "download" not in r[0][1] and "01337176925" not in r[0][1],r)
 bot.FOLLOWUP_WAIT_SECONDS=40
+
+# full-context: AI receives earlier turns + recent photo note
+_ctx=[]
+bot.get_ai_reply=lambda *a,**k:(_ctx.append(k.get("context","")) or ("ঠিক আছে, দেখে জানাচ্ছি।","mock"))
+send(payload("jeans pant ta lagbe",wa="8801700000777",name="Manik"))
+send(payload("oita ki hobe",wa="8801700000777",name="Manik"))
+check("context passed to AI",any("jeans pant ta lagbe" in c for c in _ctx),_ctx)
+bot.get_ai_reply=lambda *a,**k:(None,None)
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)
