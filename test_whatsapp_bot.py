@@ -712,5 +712,47 @@ check("product ache double suppressed one correct reply",
       and "ছবি, নাম বা কোডটা পাঠাবেন" in _r1[0][1]
       and "আর কিছু জানতে চাইলে" not in _r1[0][1],(_r1,_r2))
 
+
+# --- varied address 15 Dec 17:20: no fixed হ্যালো স্যার every reply
+_seq=[]
+for _txt in ("hello","office kothay","dashboard link den",
+             "order tracking kivabe","balance koto ache",
+             "courses kothay pabo"):
+    _r=send(payload(_txt,wa="8801700009301",name="Rahim"))
+    if _r: _seq.append(_r[0][1])
+check("address sequence not all hello sir",
+      len(_seq)>=5 and _seq[0].startswith("হ্যালো স্যার")
+      and sum(x.startswith("হ্যালো স্যার") for x in _seq)==1
+      and any(x.startswith("জি স্যার") for x in _seq)
+      and any("স্যার" not in x for x in _seq),_seq)
+_direct=[bot.add_respect("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।","Rahim",
+        sender="addr-direct",context="business: ager reply",
+        customer_text="office kothay") for _ in range(5)]
+check("address varied forms incl end and none",
+      _direct[0].startswith("জি স্যার")
+      and "স্যার" not in _direct[1]
+      and _direct[2].startswith("হ্যাঁ স্যার")
+      and _direct[3].rstrip().endswith("স্যার।")
+      and "স্যার" not in _direct[4]
+      and not any(x.startswith("হ্যালো") for x in _direct),_direct)
+_fem=[bot.add_respect("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।","Sadia",
+        sender="addr-female",context="business: ager reply",
+        customer_text="office kothay") for _ in range(5)]
+check("address female maam varied no sir",
+      _fem[0].startswith("জি ম্যাম") and _fem[2].startswith("হ্যাঁ ম্যাম")
+      and _fem[3].rstrip().endswith("ম্যাম।")
+      and not any("স্যার" in x or x.startswith("হ্যালো") for x in _fem),_fem)
+check("ai fixed hello rejected continuing",
+      not ai.validate_reply("হ্যালো স্যার, অফিস মোহাম্মদপুর।",
+          "office kothay","business: ager reply")
+      and ai.validate_reply("জি স্যার, অফিস মোহাম্মদপুর।",
+          "office kothay","business: ager reply"),"")
+_prod=[bot.add_respect("প্রোডাক্টটা পেয়েছি: Hoodie, কোড: SKU-34375। দাম: 780 টাকা।\nhttps://tawzoon.ai.studio/?product=SKU-34375",
+        "Rahim",sender="addr-prod",context="business: x",
+        customer_text="ata ase") for _ in range(3)]
+check("exact product address varied no fixed hello",
+      not any(x.startswith("হ্যালো স্যার") for x in _prod)
+      and all("SKU-34375" in x and "780" in x for x in _prod),_prod)
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

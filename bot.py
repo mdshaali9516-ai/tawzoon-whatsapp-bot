@@ -353,7 +353,7 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         if not text:
             mark_read_typing(message.get("id"))
             _vf=_voice_fail_reply(sender)
-            if _vf: send_message(sender,add_respect(_vf,profile_name))
+            if _vf: send_message(sender,add_respect(_vf,profile_name,sender=sender,context=_context_text(sender),customer_text=text))
             return
         _voice_fail_reset(sender)
         if is_image_followup(text) and _availability_duplicate(sender):
@@ -406,13 +406,16 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         mark_read_typing(message.get("id"))
         send_message(sender, add_respect(
             "আপনার মেসেজটি পেয়েছি। আপনি কি জানতে চাচ্ছেন একটু লিখে পাঠাবেন? "
-            "তাহলে বুঝিয়ে দিতে পারব।", profile_name))
+            "তাহলে বুঝিয়ে দিতে পারব।", profile_name, sender=sender,
+            context=_context_text(sender), customer_text=text))
         return
 
     mark_read_typing(message.get("id"))
     if is_image_followup(text) and not is_image:
         send_message(sender, add_respect(
-            _unidentified_product_ask("ache"), profile_name))
+            _unidentified_product_ask("ache"), profile_name,
+            sender=sender, context=_context_text(sender),
+            customer_text=text))
         return
     print("Building reply...", flush=True)
     _ctx = _context_text(sender)
@@ -446,10 +449,12 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
     print("Sending reply...", flush=True)
     reply=re.sub(r"01337176925","",reply)
     if reply.startswith("ওয়ালাইকুমুস সালাম") or "whatsapp.com/channel" in reply:
-        send_message(sender, reply)
+        final = reply
     else:
-        send_message(sender, add_respect(reply, profile_name))
-    _remember(sender,"business",reply)
+        final = add_respect(reply, profile_name, sender=sender,
+                            context=_ctx, customer_text=text)
+    send_message(sender, final)
+    _remember(sender,"business",final)
     print("Reply sent.", flush=True)
 
 
@@ -460,8 +465,62 @@ FEMALE_HINTS = ("fatema", "ayesha", "rahima", "nasrin", "sharmin", "sumaiya",
                 "nova", "khushi", "hadia", "afrina", "taskiya", "alisa")
 
 
-def add_respect(reply, name):
-    # Never address customer by name; only Hello Sir/Ma'am prefix.
+_ADDRESS_TURN = {}  # sender -> replies sent (address rotation)
+
+
+def _varied_address(reply, title, sender=None, context="",
+                    customer_text=""):
+    """Human address, never a fixed prefix (Sha Ali 15 Dec 17:20:
+    every reply starting "হ্যালো স্যার" is wrong/fixed).
+
+    First pure hi/hello may greet. Continuing conversation rotates
+    জি স্যার / no title / হ্যাঁ স্যার / title at end / no title, so
+    respect is present but natural and never re-greets each time.
+    """
+    reply = reply.strip()
+    cust = re.sub(r"[^\w\u0980-\u09ff ]", " ",
+                  (customer_text or "").lower()).strip()
+    pure_hello = cust in ("hello", "hi", "hey", "হ্যালো", "হাই")
+    continuing = "business:" in (context or "") or \
+        _ADDRESS_TURN.get(sender, 0) > 0
+    if sender:
+        turn = _ADDRESS_TURN.get(sender, 0)
+        _ADDRESS_TURN[sender] = turn + 1
+    else:
+        turn = 0
+    if pure_hello and not continuing:
+        return f"হ্যালো {title}, " + reply
+    # A sorry that already carries the title is natural as-is.
+    if reply.startswith(("দুঃখিত " + title, "সরি " + title)):
+        return reply
+    form = turn % 5
+    if form == 0:
+        return f"জি {title}, " + reply
+    if form == 2:
+        return f"হ্যাঁ {title}, " + reply
+    if form == 3:
+        # Title at the end of the first sentence, before any
+        # link block, e.g. "অফিস মোহাম্মদপুর, স্যার।"
+        if title in reply:
+            return reply
+        lines = reply.splitlines()
+        for i, ln in enumerate(lines):
+            if ln.strip() and not ln.strip().startswith(
+                    ("http://", "https://")):
+                m = re.search(r"([।!?])\s*$", ln)
+                if m:
+                    lines[i] = ln[:m.start()] + f", {title}" + m.group(1)
+                else:
+                    lines[i] = ln.rstrip() + f", {title}।"
+                return "\n".join(lines)
+        return reply
+    return reply  # forms 1 and 4: no sir/ma'am this time
+
+
+def add_respect(reply, name, sender=None, context="",
+                customer_text=""):
+    # Never address customer by name; address varies naturally
+    # (see _varied_address) — no fixed "হ্যালো স্যার" prefix.
     # Keep owner name শাহ আলী when answering who the owner is.
     reply = reply.replace("শাহ আলী", "শা আলী")  # owner: Sha Ali, no H
     owner = "শা আলী" in reply and "মালিক" in reply
@@ -484,8 +543,9 @@ def add_respect(reply, name):
             or "tawzoon.ai.studio/cart" in reply \
             or "tawzoon.ai.studio/login" in reply:
         # Exact product / one-click section reply: keep every
-        # detail and the single correct link, only add respect.
-        return f"হ্যালো {title}, " + reply.strip()
+        # detail and the single correct link; address still varies.
+        return _varied_address(reply.strip(), title, sender,
+                               context, customer_text)
     url_lines = [ln.strip() for ln in reply.splitlines()
                  if ln.strip().startswith(("http://", "https://"))]
     if url_lines and "প্রথমে অ্যাপটা" not in reply:
@@ -512,7 +572,8 @@ def add_respect(reply, name):
     reply = re.sub(r"\s+([?!।])", r"\1", reply)
     reply = re.sub(r"।+", "।", reply)
     reply = re.sub(r"^[\s,।!]+", "", reply)
-    return f"হ্যালো {title}, " + reply
+    return _varied_address(reply, title, sender, context,
+                           customer_text)
 
 
 

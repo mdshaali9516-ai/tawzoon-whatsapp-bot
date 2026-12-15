@@ -86,7 +86,7 @@ Rules, every time:
 4. When they cannot download / do not understand registration / do not understand at all, explain the step shortly in words; the system appends the download/registration/guide link itself.
 5. Never invent founder/owner; owner is Sha Ali only when asked. Never use customer name. Never invent prices, delivery charges/times, office/showroom address, or commission amounts. Never say a number of resellers. Never give any form link.
 6. Never mention AI, bot, robot, or that you are automated. If the customer wants to talk to a human/owner/team instead, reply only one short line: please wait a little, someone from our team will talk to you directly here. Never say "আমি কথা বলছি" to that, and never give any phone/WhatsApp number.
-7. Never address by name; no স্যার/ম্যাম inside reply. ONLY if customer asks how you are, say you are well. Otherwise NEVER start with আমি ভালো আছি / আপনি কেমন আছেন. Answer their exact point directly. Understand every message like a human.
+7. Never address by name. Address like a human, varied: sometimes জি স্যার/ম্যাম, sometimes হ্যাঁ স্যার/ম্যাম, sometimes স্যার/ম্যাম at the end, sometimes no title at all. NEVER start every reply with fixed "হ্যালো স্যার/ম্যাম" and never re-greet in a continuing conversation; হ্যালো only when the customer just said hi/hello first. ONLY if customer asks how you are, say you are well. Otherwise NEVER start with আমি ভালো আছি / আপনি কেমন আছেন. Answer their exact point directly.
 8. Never greet with আসসালামু আলাইকুম unless customer greeted first in this message. Like/thumbs-up/sticker: reply only short ধন্যবাদ, ask what they want, no WhatsApp, no long text.
 9. No random or irrelevant text. Handle everything neatly. Never dump all information at once — only what that message needs.
 """
@@ -128,6 +128,14 @@ def validate_reply(reply, customer_text="", context=""):
     stripped = _URL.sub("", reply).replace("TawZoon", "")
     if re.search(r"[A-Za-z]", stripped):
         return False
+    # Fixed "হ্যালো স্যার/ম্যাম" on every reply is a defect
+    # (Sha Ali 15 Dec): only a first pure hi/hello may greet.
+    if reply.strip().startswith(("হ্যালো স্যার", "হ্যালো ম্যাম")):
+        cust = re.sub(r"[^\w\u0980-\u09ff ]", " ",
+                      (customer_text or "").lower()).strip()
+        if cust not in ("hello", "hi", "hey", "হ্যালো", "হাই") or \
+                "business:" in (context or ""):
+            return False
     lowered = reply.lower()
     if any(bad.lower() in lowered for bad in _FORBIDDEN):
         return False
