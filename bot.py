@@ -44,7 +44,8 @@ LINKS_SENT = set()
 # Last product picture per sender, so a follow-up text like
 # "ata ase" / "eta ache?" still searches that picture.
 RECENT_IMAGES = {}  # wa_id -> {bytes, mime, media_id, caption, at}
-RECENT_IMAGE_TTL = 600  # 10 minutes
+RECENT_IMAGE_TTL = 600
+FOLLOWUP_WAIT_SECONDS = 40  # caption text may precede image >8s live  # 10 minutes
 # Duplicate triggers (same picture bytes / same text re-delivered
 # or re-sent moments later) must not get a second identical reply.
 RECENT_TRIGGERS = {}  # (wa_id, kind, digest) -> expiry
@@ -171,7 +172,7 @@ def fetch_image_bytes(media_id):
 
 
 _IMAGE_FOLLOWUP = re.compile(
-    r"^\s*(ata|eta|eita|oita|oi\s*ta|এটা|এইটা|ওইটা|ওটা)?\s*"
+    r"^\s*(ata|eta|eita|oita|oi\s*ta|product\s*ta|এটা|এইটা|ওইটা|ওটা|প্রোডাক্টটা)?\s*"
     r"(ase|ache|ace|available|আছে|আসে)?\s*"
     r"(nibo|kinbo|kinte\s*chai|nite\s*chai|dam|price|link|নিবো|কিনবো|দাম|লিংক)?\s*[?.!]*\s*$",
     re.IGNORECASE)
@@ -220,11 +221,21 @@ def handle_message(message, profile_name="", contact_wa_id=None):
             "caption": extract_text(message), "at": time.time(),
             "answered_at": 0, "pending": True}
     elif is_image_followup(extract_text(message)):
-        for _ in range(16):
+        _start = time.time()
+        _prev = RECENT_IMAGES.get(sender) or {}
+        _wait = FOLLOWUP_WAIT_SECONDS
+        if _prev.get('answered_at') and _start - _prev['answered_at'] <= 180:
+            _wait = min(_wait, 20)
+        while time.time() - _start < _wait:
             _r = RECENT_IMAGES.get(sender)
-            if _r and time.time() - _r.get("at", 0) <= RECENT_IMAGE_TTL:
+            if _r and _r.get("at", 0) >= _start - 2:
                 break
-            time.sleep(0.5)
+            if _r and _r.get("answered_at", 0) >= _start:
+                break
+            if _r and not _r.get("answered_at") \
+                    and time.time() - _r.get("at", 0) <= RECENT_IMAGE_TTL:
+                break
+            time.sleep(0.25)
     with _sender_lock(sender):
         _handle_message_locked(message, profile_name, contact_wa_id)
 
@@ -287,6 +298,11 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         return
 
     mark_read_typing(message.get("id"))
+    if is_image_followup(text) and not is_image:
+        send_message(sender, add_respect(
+            "ছবিটা এখনো পাই নাই স্যার। প্রোডাক্টের ছবিটা আবার পাঠাবেন? "
+            "ছবি পেলেই নাম, কোড আর দাম জানিয়ে দিচ্ছি।", profile_name))
+        return
     print("Building reply...", flush=True)
     reply = build_reply(text, has_image=is_image, image_bytes=image_bytes,
                         image_mime=image_mime)
@@ -496,6 +512,20 @@ def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None)
                 or info.get("candidates")):
             return None  # screenshot understood: not a product sale
         if info.get("ambiguous"):
+            cand_skus = {c["sku"] for c in info.get("candidates") or []
+                          if c.get("sku")}
+            if len(cand_skus) == 1:
+                # Grid of colour variants of ONE product: the
+                # visible SKU is the answer, never ask/not-found.
+                reply = _strict_sku_reply(cand_skus.pop())
+                if reply:
+                    return reply
+            # Several products: try exact visual/category match
+            # first; ask which only if that also fails.
+            status, product, keywords = visual_search_live(
+                image_bytes, image_mime)
+            if status == "found" and product:
+                return format_product_reply(product)
             return _ambiguous_screenshot_reply(info.get("candidates") or [])
         if info.get("sku"):
             reply = _strict_sku_reply(info["sku"])

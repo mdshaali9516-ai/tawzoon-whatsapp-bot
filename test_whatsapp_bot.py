@@ -4,6 +4,7 @@ os.environ["VERIFY_TOKEN"] = "test-verify"
 os.environ["WHATSAPP_TOKEN"] = "test-token"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bot
+bot.FOLLOWUP_WAIT_SECONDS=1
 import product_search
 import ai
 
@@ -326,7 +327,7 @@ r=shot("s3","8801700000703")
 check("screenshot unknown SKU visual fallback no false claim",r and "?product=" not in r[0][1] and visual_calls,r)
 bot.extract_screenshot_product_info=lambda **k:{"kind":"product","sku":"","name":"","ambiguous":True,"candidates":[{"sku":"32633","name":"Premium Stylish North Face Hoodie"},{"sku":"19772","name":"Pure Cotton full Sleeve Check Shirt"}]}
 r=shot("s4","8801700000704","dam koto")
-check("screenshot ambiguous asks which no number",r and "কোন প্রোডাক্টটা" in r[0][1] and "SKU-32633" in r[0][1] and "SKU-19772" in r[0][1] and "?product=" not in r[0][1] and "01337176925" not in r[0][1] and not visual_calls,r)
+check("screenshot ambiguous asks which no number",r and "কোন প্রোডাক্টটা" in r[0][1] and "SKU-32633" in r[0][1] and "SKU-19772" in r[0][1] and "?product=" not in r[0][1] and "01337176925" not in r[0][1] and visual_calls,r)
 bot.extract_screenshot_product_info=lambda **k:{"kind":"app_ui","sku":"","name":"","ambiguous":False,"candidates":[],"visible_text":"Dashboard balance"}
 bot.get_ai_reply=lambda *a,**k:("এটা ড্যাশবোর্ড স্ক্রিন, এখানে ব্যালেন্স দেখা যাচ্ছে।","mock")
 r=shot("s5","8801700000705","eta bujhi na")
@@ -371,6 +372,56 @@ _f3=product_search._feature(_Im.new("RGB",(100,100),(40,40,180)))
 check("feature identical mse0",product_search._feature_similarity(_f1,_f2)[0]==0,"")
 check("feature different colour mse high",product_search._feature_similarity(_f1,_f3)[0]>0.05,"")
 check("normalise keeps images",product_search.normalise_product({"nameEn":"X","productCode":"SKU-1","images":[{"url":"/uploads/a.webp"}]})["images"]==["/uploads/a.webp"],"")
+
+
+# --- round 3: header strip band, grid quadrant, OCR merge ---
+_shot=_Im.new("RGB",(720,1600),(0,0,0))
+_shot.paste(_Im.new("RGB",(720,220),(90,90,90)),(0,170))
+_shot.paste(_Im.new("RGB",(720,980),(180,40,40)),(0,480))
+_bands=product_search._content_bands(_shot)
+check("largest band first not header strip",bool(_bands) and _bands[0][1]-_bands[0][0]>0.5,_bands)
+check("quadrant crops present",len(product_search._screenshot_crops(_shot))>=9,"")
+check("ocr merge unique candidate sku",ai._merge_ocr([{"candidates":[{"sku":"34696","name":"A"},{"sku":"34696","name":"B"}]}]).get("sku")=="34696","")
+check("ocr merge sku wins",ai._merge_ocr([{"name":"X"},{"sku":"34375"}]).get("sku")=="34375","")
+_buf=_io.BytesIO(); _Im.new("RGB",(720,1600),(200,30,30)).save(_buf,"JPEG")
+check("ocr text band variants",len(ai._ocr_image_variants(_buf.getvalue(),"image/jpeg"))==3,"")
+# grid ambiguous but one visible SKU -> claim, never ask/not-found
+bot.extract_screenshot_product_info=lambda **k:{"kind":"product","sku":"","name":"","ambiguous":True,"candidates":[{"sku":"32633","name":"A"},{"sku":"32633","name":"B"}]}
+r=shot("g1","8801700000901","ata ase")
+check("grid unique visible SKU claimed",r and "SKU-32633" in r[0][1] and "কোন প্রোডাক্টটা" not in r[0][1],r)
+# category scan claims when visual API empty (mocked candidates)
+_orig_once,_orig_cand,_orig_verify,_orig_detail=(product_search._visual_once,product_search._catalog_candidates,product_search._verify_by_catalog_images,product_search.fetch_product_detail)
+_prod2=product_search.normalise_product(CATALOG[1])
+product_search._visual_once=lambda b,m:("ok",[],[])
+product_search._catalog_candidates=lambda kw,skus:[_prod2] if kw==["hoodie"] else []
+product_search._verify_by_catalog_images=lambda im,cands,prio:[(0.004,0.95,_prod2)]
+product_search.fetch_product_detail=lambda code:("found",_prod2)
+_st,_p,_kw=product_search.visual_search_live(_buf.getvalue(),"image/jpeg")
+check("category scan claims visual-empty",_st=="found" and _p["sku"]=="SKU-32633",(_st,_p))
+product_search._verify_by_catalog_images=lambda im,cands,prio:[(0.05,0.1,_prod2)]
+_st,_p,_kw=product_search.visual_search_live(_buf.getvalue(),"image/jpeg")
+check("category scan absent not claimed",_st=="not_found" and _p is None,(_st,_p))
+product_search._visual_once,_orig_cand2= _orig_once,None
+product_search._catalog_candidates,_orig_cand=_orig_cand,None
+product_search._verify_by_catalog_images=_orig_verify
+product_search.fetch_product_detail=_orig_detail
+
+
+
+# --- round 3 caption race: text first, image late -> single ---
+import threading as _th
+bot.FOLLOWUP_WAIT_SECONDS=6
+bot.extract_screenshot_product_info=lambda **k:{"kind":"product","sku":"32633","name":"","ambiguous":False,"candidates":[]}
+bot.RECENT_IMAGES.clear(); bot.RECENT_TRIGGERS.clear()
+_before=len(SENT)
+_t=_th.Thread(target=lambda: send(payload("ata ase",wa="8801700009101",name="Rahim"))); _t.start()
+time.sleep(1.5); r_img=shot("race1","8801700009101"); _t.join()
+check("caption text before image single exact",len(SENT)-_before==1 and "SKU-32633" in SENT[-1][1],SENT[_before:])
+bot.FOLLOWUP_WAIT_SECONDS=1
+bot.RECENT_IMAGES.clear(); bot.RECENT_TRIGGERS.clear()
+r=send(payload("ata ase",wa="8801700009102",name="Rahim"))
+check("followup no image asks photo no pitch",r and "ছবিটা আবার পাঠাবেন" in r[0][1] and "download" not in r[0][1] and "01337176925" not in r[0][1],r)
+bot.FOLLOWUP_WAIT_SECONDS=40
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)
