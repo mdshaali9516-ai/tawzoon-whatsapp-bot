@@ -293,10 +293,10 @@ https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
     elif "customer" in low or "কাস্টমার" in text or "তথ্য" in text:
         reply = ("কাস্টমারের কাছ থেকে এই তথ্যগুলো নিন:\n\nনাম:\nমোবাইল নাম্বার:\nজেলা:\n"
                  "থানা/উপজেলা:\nগ্রাম/এলাকা:\nবাসা/হোল্ডিং:\nপ্রোডাক্টের নাম:\nপরিমাণ:")
-    elif "order kivabe" in low or "অর্ডার কিভাবে" in text or low.strip() in ("order", "অর্ডার"):
-        reply = ("অ্যাপের ভিতরে যান, ড্যাশবোর্ডে রিসেলিং ভিডিও আছে, দেখে নিতে পারেন। "
-                 "প্রোডাক্টের উপরে ক্লিক করে অর্ডার করতে পারবেন, প্রসেসটা খুবই সহজ, "
-                 "দেখলেই বুঝতে পারবেন।")
+    elif "order kivabe" in low or "অর্ডার কিভাবে" in text \
+            or "kivabe order" in low or "কিভাবে অর্ডার" in text \
+            or low.strip() in ("order", "অর্ডার"):
+        reply = intent_reply("order_help")
     elif "moderator" in low or "মডারেটর" in text:
         reply = ("আপাতত মডারেটর লাগতেছে না, তবে লাগলে অবশ্যই আপনাকে জানাবো। "
                  "এখন রিসেলার হিসেবে কাজ করতে চাইলে এই ফর্মগুলো পূরণ করুন।\n\n" + LINKS_BLOCK)
@@ -323,6 +323,11 @@ https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
             return
         RECENT_PRODUCT_REPLIES[sender] = (product_key,
                                           now + PRODUCT_REPLY_DEDUPE_TTL)
+    if intent == "human_handoff":
+        # One short wait/team reply, then bot pauses this chat
+        # (existing 1-minute HUMAN_PAUSED mechanism) so a human
+        # can take over; other chats keep replying.
+        HUMAN_PAUSED[sender] = time.time() + 60
     print("Sending reply...", flush=True)
     reply=re.sub(r"01337176925","",reply)
     if reply.startswith("ওয়ালাইকুমুস সালাম") or "whatsapp.com/channel" in reply:
@@ -330,8 +335,6 @@ https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
     else:
         send_message(sender, add_respect(reply, profile_name))
     print("Reply sent.", flush=True)
-    if intent == "human_handoff":
-        HUMAN_PAUSED[sender] = time.time() + 60
 
 
 FEMALE_HINTS = ("fatema", "ayesha", "rahima", "nasrin", "sharmin", "sumaiya",
@@ -388,7 +391,7 @@ _PROTECTED_INTENTS = {
     "thanks", "smalltalk", "greeting", "dashboard_help",
     "orders_tracking", "cart_checkout", "balance_income",
     "courses_help", "campaign_video", "notifications_help",
-    "profile_account", "create_website", "home_shop",
+    "profile_account", "create_website", "home_shop", "order_help",
     "product_page", "support_help", "withdraw", "login_help",
     "referral_help", "favorites_help", "categories_help",
     "all_products", "products_list", "products_work",
@@ -399,6 +402,7 @@ _PROTECTED_TEXT = (
     "মডারেটর", "customer", "কাস্টমার", "তথ্য", "pai nai", "পাই নাই",
     "malik", "মালিক কে", "founder", "assalamu", "salam", "সালাম",
     "order kivabe", "অর্ডার কিভাবে", "order korte", "অর্ডার করতে",
+    "manush er sathe", "manusher sathe", "মানুষের সাথে", "মানুষ এর সাথে",
 )
 
 

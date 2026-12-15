@@ -65,8 +65,15 @@ PRODUCT_FALLBACK_REPLY = (
 _INTENT_KEYWORDS = [
     ("human_handoff", [
         "ai এর সাথে", "ai-এর সাথে", "ai er sathe", "ai diye na",
-        "মানুষের সাথে কথা", "manusher sathe kotha", "human",
-        "মালিকের সাথে", "maliker sathe", "সাপোর্ট টিম", "support team",
+        "ai diye kotha na", "bot er sathe na", "robot er sathe na",
+        "মানুষের সাথে কথা", "মানুষের সাথে", "মানুষ এর সাথে",
+        "manusher sathe kotha", "manush er sathe kotha",
+        "manush er sathe", "manusher sathe", "manush diye kotha",
+        "karo sathe kotha", "human",
+        "মালিকের সাথে", "maliker sathe", "malik er sathe",
+        "admin er sathe", "agent er sathe", "প্রতিনিধি",
+        "representative", "customer care", "কাস্টমার কেয়ার",
+        "সাপোর্ট টিম", "support team",
         "সরাসরি কথা", "shorasori kotha", "আসল মানুষ", "real person",
     ]),
     ("withdraw", [
@@ -76,6 +83,14 @@ _INTENT_KEYWORDS = [
     ]),
     ("login_help", ["login kivabe", "login korte", "লগইন কিভাবে", "লগইন করতে", "login link", "লগইন লিংক", "sign in", "সাইন ইন", "login page", "লগইন পেজ"]),
     ("dashboard_help", ["dashboard", "ড্যাশবোর্ড"]),
+    # How-to-order must land here (deterministic steps), not in
+    # orders_tracking or the general "kivabe" work reply.
+    ("order_help", [
+        "order kivabe", "অর্ডার কিভাবে", "kivabe order",
+        "কিভাবে অর্ডার", "order process", "অর্ডার প্রসেস",
+        "order deyar niyom", "অর্ডার দেওয়ার নিয়ম",
+        "order korar niyom", "অর্ডার করার নিয়ম",
+    ]),
     ("orders_tracking", ["order status", "order tracking", "tracking", "track order", "অর্ডার স্ট্যাটাস", "অর্ডার ট্র্যাকিং", "ট্র্যাকিং", "order koi", "অর্ডার কোথায়", "orders", "অর্ডারস", "pending order", "delivered order", "cancelled order", "returned order", "order list", "অর্ডার লিস্ট"]),
     ("cart_checkout", ["cart", "কার্ট", "checkout", "চেকআউট", "add to cart", "sale price change", "profit hisab", "প্রফিট হিসাব"]),
     ("income_history", ["income history", "ইনকাম হিস্ট্রি", "income ledger", "আয়ের হিসাব", "transaction history", "লেনদেনের হিসাব"]),
@@ -293,6 +308,16 @@ _REPLIES = {
         "\nওখানে ব্যালেন্স, মোট কমিশন, মোট উত্তোলন আর পেন্ডিং "
         "উত্তোলন দেখতে পারবেন; অর্ডার, কার্ট, কোর্স, ক্যাম্পেইন, "
         "রেফারেল আর টাকা উত্তোলনেও ওখান থেকে যাওয়া যায়।"
+    ),
+    "order_help": (
+        "অর্ডার করতে এইভাবে করুন:\n"
+        "1. ড্যাশবোর্ডে ঢুকুন: " + DASHBOARD_LINK + "\n"
+        "2. ড্যাশবোর্ডের গাইডলাইন ভিডিওগুলো দেখুন।\n"
+        "3. পছন্দের প্রোডাক্টে ক্লিক করুন।\n"
+        "4. সাইজ সিলেক্ট করে কার্টে নিন, তারপর অর্ডার করুন।\n"
+        "5. কাস্টমারের তথ্য দিন — নাম, মোবাইল নাম্বার, জেলা, "
+        "থানা/উপজেলা, গ্রাম/এলাকা, বাসা/হোল্ডিং, প্রোডাক্টের নাম, পরিমাণ।\n"
+        "6. সব ঠিক থাকলে অর্ডার কনফার্ম করুন।"
     ),
     "orders_tracking": (
         "এই লিংকে ক্লিক করলেই অর্ডারস খুলবে:\n" + ORDERS_LINK +

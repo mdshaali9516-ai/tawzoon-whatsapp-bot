@@ -53,8 +53,18 @@ r = send(payload("Assalamualaikum", wa="8801700000003", name="Rahim"))
 check("full salam first", r and r[0][1].startswith("ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ"), r)
 r = send(payload("malik ke", wa="8801700000003", name="Rahim"))
 check("owner Sha Ali no H", r and "শা আলী" in r[0][1] and "শাহ আলী" not in r[0][1], r)
-r = send(payload("order kivabe", wa="8801700000004", name="Rahim"))
-check("order reply", r and "ড্যাশবোর্ডে" in r[0][1], r)
+r = send(payload("order kivabe korbo", wa="8801700000004", name="Rahim"))
+check("order steps deterministic", r and "tawzoon.ai.studio/dashboard" in r[0][1]
+      and "গাইডলাইন ভিডিও" in r[0][1] and "প্রোডাক্টে ক্লিক" in r[0][1]
+      and "সাইজ সিলেক্ট" in r[0][1] and "কার্টে" in r[0][1]
+      and "কাস্টমারের তথ্য" in r[0][1] and "মোবাইল নাম্বার" in r[0][1]
+      and "অর্ডার কনফার্ম" in r[0][1] and "01337176925" not in r[0][1]
+      and "youtube.com/shorts" not in r[0][1], r)
+r = send(payload("অর্ডার কিভাবে করবো", wa="8801700000601", name="Rahim"))
+check("order steps bangla", r and "tawzoon.ai.studio/dashboard" in r[0][1]
+      and "অর্ডার কনফার্ম" in r[0][1], r)
+r = send(payload("order tracking kivabe", wa="8801700000602", name="Rahim"))
+check("order tracking not order steps", r and "tawzoon.ai.studio/orders" in r[0][1], r)
 r = send(payload("customer er tottho ki ki nibo", wa="8801700000004", name="Rahim"))
 check("customer form", r and "মোবাইল নাম্বার:" in r[0][1] and "পরিমাণ:" in r[0][1], r)
 r = send(payload("moderator hote chai", wa="8801700000005", name="Sadia"))
@@ -93,6 +103,23 @@ check("resumes after 1 min", len(send(payload("hello", wa="8801700000012", name=
 r = send(payload("manusher sathe kotha bolbo", wa="8801700000014", name="Rahim"))
 check("handoff reply no number", r and "01337176925" not in r[0][1], r)
 check("handoff pause", len(send(payload("hello", wa="8801700000014", name="Rahim"))) == 0)
+# live-fail phrasing: spaces in "manush er sathe" must still hand off
+r = send(payload("manush er sathe kotha bolbo", wa="8801700000603", name="Rahim"))
+check("handoff manush er sathe", r and "অপেক্ষা করুন" in r[0][1]
+      and "টিম থেকে একজন সরাসরি" in r[0][1]
+      and "আমি কথা বলছি" not in r[0][1] and "01337176925" not in r[0][1], r)
+check("handoff manush er sathe pause",
+      len(send(payload("hello", wa="8801700000603", name="Rahim"))) == 0)
+check("handoff other chat unaffected",
+      len(send(payload("hello", wa="8801700000604", name="Rahim"))) == 1)
+r = send(payload("মানুষের সাথে কথা বলবো", wa="8801700000605", name="Rahim"))
+check("handoff bangla", r and "টিম থেকে একজন সরাসরি" in r[0][1]
+      and "01337176925" not in r[0][1], r)
+# tumi ki AI: evasive, never reveal AI (unchanged rule)
+r = send(payload("tumi ki AI", wa="8801700000606", name="Rahim"))
+check("who are you no AI reveal", r and "TawZoon টিম" in r[0][1]
+      and "এআই" not in r[0][1] and "AI" not in r[0][1]
+      and "বট" not in r[0][1], r)
 
 # statuses ignored, wrong object ignored
 st = {"object": "whatsapp_business_account", "entry": [{"changes": [{"field": "messages",
