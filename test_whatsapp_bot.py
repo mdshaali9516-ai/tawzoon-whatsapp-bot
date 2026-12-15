@@ -579,5 +579,19 @@ r=send(payload("customer product ferot dile ki hobe",wa="8801700007779",name="Ra
 check("return specific delivery charge",r and "ডেলিভারি চার্জটা আপনাকে বহন" in r[0][1] and "পরিষ্কার করে বলবেন" not in r[0][1],r)
 
 
+# short negative/frustration sequence: varied, never same clarify
+_seq=[send(payload(w,wa="8801700008801",name="Rahim")) for w in ("kisu","na","faltu","jotosob","khub baje service")]
+_texts=[x[0][1] for x in _seq if x]
+check("frustration sequence 5 varied no generic clarify",
+      len(_texts)==5 and len(set(_texts))==5 and
+      all("পরিষ্কার করে বলবেন" not in t and "01337176925" not in t for t in _texts),_seq)
+check("frustration first asks specific once",
+      "কোন বিষয়টা" in _texts[0] and
+      sum("কোন বিষয়টা" in t for t in _texts)==1,_texts)
+send(payload("ami ekta hoodie kinte chai dam koto hobe",wa="8801700008802",name="Rahim"))
+r=send(payload("faltu",wa="8801700008802",name="Rahim"))
+check("frustration context product-specific",r and "কোন প্রোডাক্টটা" in r[0][1],r)
+check("ai generic clarify rejected",not ai.validate_reply("কথাটা আরেকটু পরিষ্কার করে বলবেন? কোন বিষয়ে জানতে চাচ্ছেন?","kisu",""),"")
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

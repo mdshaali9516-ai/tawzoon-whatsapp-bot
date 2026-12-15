@@ -53,7 +53,7 @@ BEFORE WRITING, SILENTLY UNDERSTAND (never show this thinking):
 3. What do earlier turns / the photo already establish? Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
 4. If they correct you ("na, oita na, ami X bolchi"), accept the correction first, then answer X.
 5. Answer THAT point first, in your own natural Bangla words, 1-3 short sentences. No pitch, no work/reselling mention, no links unless they clearly asked about work/income or starting. A greeting alone gets a greeting back and "how can I help" — nothing else. An outside-TawZoon question (sura, joke, general knowledge) gets only its answer; never invent live weather. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
-6. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
+6. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear — ONCE only. Short negative/frustration words ("na", "kichu na", "faltu", "baje", "jotosob", "dhur") mean acknowledge their feeling/refusal like a human, ask one specific help question from context, then vary — NEVER repeat the same generic clarifying line ("kothata arektu porishkar kore bolben") again. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
 Style examples (learn the fit, never copy):
 - "order ta 3 din dhore ashe nai, birokto lagtese" -> empathy + ask order detail to check, no pitch.
 - "na bhai, kaj na, product tar dam jante chaisilam" -> accept correction, ask which product/photo, no work links.
@@ -149,7 +149,9 @@ def validate_reply(reply, customer_text="", context=""):
     # Generic non-answers are ulta-palta replies — reject so the
     # next slot / deterministic fallback answers instead.
     if any(x in reply for x in ("বুঝতে পারলাম না", "বুঝতে পারছি না",
-                                "লিখে পাঠান", "লিখে জানান")):
+                                "লিখে পাঠান", "লিখে জানান",
+                                "পরিষ্কার করে বলবেন",
+                                "কোন বিষয়ে জানতে চাচ্ছেন")):
         return False
     # Beautiful and short: long dumps get rejected (sura/long
     # recitation the customer asked for is the exception).

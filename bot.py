@@ -789,13 +789,137 @@ https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
     return reply
 
 
+# --- Short negative / frustration / vague words (live 15 Dec:
+# "kisu / na / faltu / jotosob" got the SAME generic clarify
+# 5x). Acknowledge like a human, ask ONE specific help question
+# once (from context topic), then vary — never repeat clarify. ---
+_GENERIC_CLARIFY = ("পরিষ্কার করে বলবেন", "কোন বিষয়ে জানতে চাচ্ছেন",
+                    "আরেকটু পরিষ্কার", "বুঝতে পারলাম না")
+_FRUSTRATION = {
+    "refusal": ("na", "naa", "না", "নাহ", "kichu na", "kisu na",
+                "কিছু না", "chai na", "চাই না", "lagbe na", "লাগবে না",
+                "hobe na", "হবে না", "na na", "না না", "dorkar nai",
+                "দরকার নাই", "thak", "থাক"),
+    "bad": ("faltu", "ফালতু", "baje", "বাজে", "kharap", "খারাপ",
+            "baje service", "বাজে সার্ভিস", "khub baje", "খুব বাজে",
+            "service baje", "সার্ভিস বাজে", "khub baje service",
+            "service khub baje", "ekdom faltu", "ekdom baje", "valo na", "bhalo na",
+            "ভালো না", "useless", "rubbish", "faltu service"),
+    "annoyed": ("jotosob", "joto sob", "যতসব", "dhur", "ধুর",
+                "birokto", "বিরক্ত", "biroktikor", "বিরক্তিকর",
+                "pagol naki", "পাগল নাকি"),
+    "vague": ("kisu", "kichu", "কিছু", "ki", "কি", "কী", "emni",
+              "এমনি", "hmm ki"),
+}
+_QUESTION_WORDS = ("kivabe", "কিভাবে", "keno", "কেন", "koto", "কত",
+                   "kobe", "কবে", "kothay", "কোথায়", "ki hobe",
+                   "কি হবে", "kotha", "কথা")
+
+def _norm_short(text):
+    return re.sub(r"[^\w\u0980-\u09ff ]", " ",
+                  (text or "").lower()).strip()
+
+def _frustration_kind(text):
+    t = " ".join(_norm_short(text).split())
+    if not t or len(t.split()) > 6:
+        return None
+    if any(w in t for w in _QUESTION_WORDS) and t not in ("ki", "কি", "কী"):
+        return None  # a real question, not pure frustration
+    for kind, phrases in _FRUSTRATION.items():
+        if t in phrases:
+            return kind
+    return None
+
+def _topic_ask(text, context):
+    """One SPECIFIC help question from the conversation topic."""
+    blob = ((text or "") + " " + (context or "")).lower()
+    if any(w in blob for w in ("hoodie", "হুডি", "product", "প্রোডাক্ট",
+            "dam", "দাম", "price", "ছবি", "photo", "sku", "কোড")):
+        return "কোন প্রোডাক্টটার কথা বলছেন — ছবি, নাম বা কোডের যেকোনো একটা বললেই ওইটাই দেখে জানাচ্ছি।"
+    if any(w in blob for w in ("order", "অর্ডার", "delivery",
+            "ডেলিভারি", "ferot", "ফেরত", "return", "রিটার্ন")):
+        return "অর্ডারটার নাম্বার বা এখন কি অবস্থায় আছে সেটা বললেই ওইটাই চেক করে জানাচ্ছি।"
+    if any(w in blob for w in ("account", "অ্যাকাউন্ট", "register",
+            "রেজিস্ট্রেশন", "login", "লগইন", "download", "ডাউনলোড",
+            "app", "অ্যাপ")):
+        return "কোন ধাপটায় আটকে আছেন — অ্যাকাউন্ট খোলা, লগইন, নাকি ডাউনলোড?"
+    if any(w in blob for w in ("balance", "ব্যালেন্স", "withdraw",
+            "উত্তোলন", "taka", "টাকা", "commission", "কমিশন")):
+        return "টাকার কোন বিষয়টা — ব্যালেন্স, কমিশন, নাকি টাকা তোলা?"
+    if any(w in blob for w in ("kaj", "কাজ", "resell", "রিসেল",
+            "income", "ইনকাম", "link", "লিংক")):
+        return "কাজের কোন অংশটা জানতে চান — শুরু করা, প্রোডাক্ট শেয়ার, নাকি অর্ডার করা?"
+    return "কোন বিষয়টা নিয়ে বলছেন — প্রোডাক্ট, অর্ডার, নাকি কাজ?"
+
+def _prior_clarifies(context):
+    ctx = context or ""
+    return sum(ctx.count(m) for m in _GENERIC_CLARIFY) + \
+        ctx.count("কোন প্রোডাক্টটার কথা") + ctx.count("কোন বিষয়টা নিয়ে") + \
+        ctx.count("জোর করব না") + ctx.count("বাড়তি কথা বলব না")
+
+_VARIED_AFTER = (
+    "ঠিক আছে, আমি জোর করব না। আপনি যখন বলবেন, তখনই ওই বিষয়টা ধরে সাহায্য করব।",
+    "আচ্ছা, বাড়তি কথা বলছি না। দরকার হলে শুধু বিষয়টার নাম বললেই হবে।",
+    "বুঝছি। আমি এখানেই আছি — যেটা লাগবে সেটা বললেই সরাসরি ওই কাজটাই করে দেব।",
+    "ঠিক আছে, থামলাম। পরে মনে হলে এক লাইনে বলবেন, আমি বুঝে নেব।",
+)
+
+def _frustration_reply(text, context=""):
+    kind = _frustration_kind(text)
+    if not kind:
+        return None
+    prior = _prior_clarifies(context)
+    if prior >= 1:
+        # Specific help was already asked once: vary, never
+        # repeat the same clarify/question again.
+        for i in range(len(_VARIED_AFTER)):
+            cand = _VARIED_AFTER[(prior - 1 + i) % len(_VARIED_AFTER)]
+            if cand not in (context or ""):
+                return cand
+        return _VARIED_AFTER[prior % len(_VARIED_AFTER)]
+    ask = _topic_ask(text, context)
+    if kind == "refusal":
+        return "ঠিক আছে, ওটা বাদ দিলাম — জোর করব না। " + ask
+    if kind == "bad":
+        return "বুঝছি, সার্ভিসটা বাজে লেগেছে — দুঃখিত। " + ask
+    if kind == "annoyed":
+        return "বুঝছি, বিরক্ত লাগছে। বাড়তি কথা বলব না — " + ask
+    return "আচ্ছা, কিছু একটা বলতে চাইছেন বুঝছি। " + ask
+
+def _de_generic(reply, text, context=""):
+    """Never send the generic clarify, and never repeat it:
+    swap it for a context-specific ask once, then varied."""
+    if not reply or not any(m in reply for m in _GENERIC_CLARIFY):
+        return reply
+    fr = _frustration_reply(text, context)
+    if fr:
+        return fr
+    if _prior_clarifies(context) >= 1:
+        for cand in _VARIED_AFTER:
+            if cand not in (context or ""):
+                return cand
+    return "আচ্ছা, বুঝছি। " + _topic_ask(text, context)
+
+
 def build_reply(text, has_image=False, image_bytes=None, image_mime=None, context=""):
+    if not has_image:
+        _fr = _frustration_reply(text, context)
+        if _fr:
+            return _fr
     product_reply = find_product_reply(
         text, has_image=has_image, image_bytes=image_bytes,
         image_mime=image_mime)
     if product_reply:
         return product_reply
     intent = detect_intent(text, has_image=has_image)
+    if intent in ("product_buy", "product_price") and not has_image \
+            and not any(w in (text or "").lower() for w in
+                        ("delivery", "ডেলিভারি", "showroom", "শোরুম")):
+        return _category_price_reply(text) or (
+            "কোন প্রোডাক্টটার কথা বলছেন — ছবি, নাম বা কোডটা "
+            "পাঠাবেন? তাহলে ওইটারই সঠিক দাম আর লিংক জানিয়ে "
+            "দিচ্ছি।"
+            "\nসব প্রোডাক্ট দেখতে:\nhttps://tawzoon.ai.studio/")
     if is_availability_question(text) and not has_image:
         return "এই প্রোডাক্টটার ছবি বা নামটা পাঠাবেন? দেখেই আছে কিনা জানিয়ে দিচ্ছি।"
     if has_image and intent == "screenshot":
@@ -819,10 +943,10 @@ def build_reply(text, has_image=False, image_bytes=None, image_mime=None, contex
                                    image_mime=image_mime, context=context)
     if reply:
         print(f"Answered by {provider} (intent={intent}).", flush=True)
-        return _with_links(reply, intent)
+        return _with_links(_de_generic(reply, text, context), intent)
     print(f"AI unavailable, FAQ fallback (intent={intent}).")
     fallback = intent_reply(intent) if intent != "unknown" else faq_reply(text, has_image=has_image)
-    return _with_links(fallback, intent)
+    return _with_links(_de_generic(fallback, text, context), intent)
 
 
 def _post(payload):
