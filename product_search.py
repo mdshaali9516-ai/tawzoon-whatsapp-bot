@@ -1,43 +1,47 @@
 # ============================================================
-#  TawZoon live product search (WhatsApp bot, 15 Dec 2026)
+#  TawZoon live product search (WhatsApp bot)
 #
-#  IMPORTANT / truthful scope:
-#  On 2026-12-15 no verified public TawZoon product API or
-#  stable product-URL pattern was found from the public page.
-#  Therefore this module does NOT invent product links.
+#  Verified from the public TawZoon site on 15 Dec 2026:
+#    GET  /api/public/products/{SKU-or-plain-digits}
+#    GET  /api/public/products?search={name}&page=1&limit=200
+#    POST /api/public/visual-search
+#         {"imageBase64": "data:image/...;base64,...",
+#          "mimeType": "image/..."}
+#         -> {"success": true, "detectedItem": {...},
+#             "matchedProducts": [{"product": {...},
+#             "matchScore": 99, "isExactMatch": true}]}
 #
-#  When the real live endpoint is verified, set ONE env var on
-#  Railway (no code change needed):
-#    TAWZOON_PRODUCT_CATALOG_URL=<verified JSON catalog URL>
-#  or
-#    TAWZOON_PRODUCT_SEARCH_URL=<verified JSON search URL>
-#       (may contain {query} and/or {sku} placeholders)
-#
-#  Accepted JSON shapes: a list of products, or a dict with
-#  products/items/data/results containing such a list.
-#  Product fields recognised: name/title, sku/code/id,
-#  price/sale_price/regular_price, stock/quantity/in_stock,
-#  url/link/product_url. A reply link is sent ONLY if the
-#  live record itself contains that link.
+#  No login/secret is needed for these public endpoints.
+#  A product is claimed only on an exact SKU/name match, or
+#  a visual match the site itself marks exact / >=85 score.
+#  Exact link format (verified live):
+#    https://tawzoon.ai.studio/?product=SKU-19772
 # ============================================================
+import base64
 import os
 import re
+import time
 import unicodedata
 from difflib import SequenceMatcher
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import requests
 
-TAWZOON_SITE = "https://tawzoon.ai.studio/"
+TAWZOON_SITE = os.getenv("TAWZOON_BASE_URL", "https://tawzoon.ai.studio/").rstrip("/") + "/"
+PRODUCT_API = TAWZOON_SITE + "api/public/products"
+VISUAL_SEARCH_API = TAWZOON_SITE + "api/public/visual-search"
 
 FALLBACK_REPLY = (
     "একটু অপেক্ষা করুন। এই ওয়েবসাইটে ঢুকে উপরে সার্চ আইকনে "
     "প্রোডাক্টের ছবি দিয়ে সার্চ করে সব ডিটেইলস দেখতে পারবেন:\n"
     + TAWZOON_SITE
 )
+INVALID_SKU_REPLY = (
+    "এই কোডে কোনো প্রোডাক্ট পাওয়া যায়নি। কোডটা আবার দেখে "
+    "সঠিক কোডটা পাঠাবেন?\n" + TAWZOON_SITE
+)
 
 _BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
-# Common Banglish/Bangla product words -> one normal form.
 _SYNONYMS = {
     "হুডি": "hoodie", "হুডী": "hoodie",
     "শার্ট": "shirt", "সার্ট": "shirt",
@@ -53,11 +57,14 @@ _SYNONYMS = {
 _FILLER = {
     "dam", "koto", "price", "product", "products", "kinbo", "kinte",
     "chai", "nibo", "nite", "eta", "etar", "tar", "ta", "ti", "please",
-    "plz", "den", "din", "link", "ache", "ase", "ki", "kina",
+    "plz", "den", "din", "link", "ache", "ase", "ki", "kina", "code",
+    "sku", "er", "the", "a", "an", "show", "see", "want", "buy",
     "দাম", "কত", "প্রোডাক্ট", "পণ্য", "কিনব", "কিনতে", "চাই", "নিব",
     "নিতে", "এটা", "এটার", "টা", "টি", "দেন", "দিন", "লিংক", "আছে",
-    "কি", "কিনা", "মূল্য", "প্রাইস",
+    "কি", "কিনা", "মূল্য", "প্রাইস", "কোড", "এর", "দেখতে", "দেখান",
 }
+_CACHE = {}
+_CACHE_TTL = 120
 
 
 def normalize(value):
@@ -71,20 +78,30 @@ def normalize(value):
 
 
 def extract_sku(text):
-    """Return a likely SKU/code from text, else ''."""
-    raw = str(text or "").translate(_BANGLA_DIGITS)
-    m = re.search(r"(?i)\bsku\s*[-:#]?\s*([a-z0-9][a-z0-9\-]{2,})\b", raw)
+    """Return a product code from a link, SKU text or plain digits."""
+    raw = unquote(str(text or "")).translate(_BANGLA_DIGITS)
+    # Exact product link, e.g. ?product=SKU-19772 / ?productId=19772
+    m = re.search(r"(?i)[?&](?:product|productid|code|id)=((?:sku|tnx)?-?[a-z0-9][a-z0-9\-]{2,})", raw)
     if m:
         return m.group(1).upper()
-    # A bare 4-7 digit code is treated as a possible SKU only
-    # when the whole message is basically that code.
-    cleaned = re.sub(r"(?i)\b(dam|koto|price|product|eta|tar|ta|দাম|কত|প্রোডাক্ট|এটার|টা)\b", " ", raw)
+    m = re.search(r"(?i)\b(?:sku|tnx)\s*[-:#]?\s*([a-z0-9][a-z0-9\-]{2,})\b", raw)
+    if m:
+        return m.group(1).upper()
+    # "19772 code er product", "code 19772", "কোড ১৯৭৭২"
+    m = re.search(r"(?i)(?:code|কোড)\s*[:#-]?\s*(\d{4,7})\b", raw)
+    if m:
+        return m.group(1)
+    m = re.search(r"\b(\d{4,7})\s*(?:code|কোড)\b", raw, flags=re.I)
+    if m:
+        return m.group(1)
+    cleaned = re.sub(
+        r"(?i)\b(dam|koto|price|product|eta|tar|ta|ache|link|den|din|"
+        r"দাম|কত|প্রোডাক্ট|এটার|টা|আছে|লিংক|দেন|দিন)\b", " ", raw)
     m = re.fullmatch(r"\s*(\d{4,7})\s*", cleaned)
     return m.group(1) if m else ""
 
 
 def clean_product_query(text):
-    """Strip buy/price filler, leaving the product name/SKU."""
     sku = extract_sku(text)
     if sku:
         return sku
@@ -95,28 +112,26 @@ def clean_product_query(text):
 def is_likely_product_query(text, has_image=False):
     if has_image:
         return True
-    low = normalize(text)
     if extract_sku(text):
         return True
+    low = normalize(text)
     cues = ("dam", "price", "kinbo", "kinte", "nite chai", "nibo",
             "product", "দাম", "কিনব", "কিনতে", "নিতে চাই", "প্রোডাক্ট", "পণ্য")
     if any(c in low for c in cues):
-        return bool(clean_product_query(text)) or True
-    # A short name-like message (2-6 words, no question/work words)
-    # is tried against the live catalog; no match = no reply change
-    # unless it also had a buy/price cue (handled by caller).
+        return bool(clean_product_query(text))
     words = low.split()
     blocked = {"kaj", "কাজ", "hello", "হ্যালো", "salam", "সালাম",
                "dashboard", "ড্যাশবোর্ড", "order", "অর্ডার", "balance",
-               "ব্যালেন্স", "withdraw", "moderator", "মডারেটর"}
-    return 2 <= len(words) <= 6 and not (set(words) & blocked)
+               "ব্যালেন্স", "withdraw", "moderator", "মডারেটর",
+               "login", "লগইন", "register", "রেজিস্ট্রেশন"}
+    return 2 <= len(words) <= 8 and not (set(words) & blocked)
 
 
 def _product_list(payload):
     if isinstance(payload, list):
         return payload
     if isinstance(payload, dict):
-        for key in ("products", "items", "data", "results"):
+        for key in ("products", "items", "data", "results", "matchedProducts"):
             value = payload.get(key)
             if isinstance(value, list):
                 return value
@@ -124,6 +139,8 @@ def _product_list(payload):
                 nested = _product_list(value)
                 if nested:
                     return nested
+        if payload.get("productCode") or payload.get("nameEn") or payload.get("nameBn"):
+            return [payload]
     return []
 
 
@@ -135,84 +152,180 @@ def _field(product, *names):
     return None
 
 
+def _sizes(product):
+    sizes = product.get("sizes") or product.get("size") or []
+    if isinstance(sizes, str):
+        sizes = [s.strip() for s in re.split(r"[,/]", sizes) if s.strip()]
+    out = []
+    for size in sizes if isinstance(sizes, list) else []:
+        if isinstance(size, dict):
+            size = _field(size, "name", "label", "size", "value")
+        if size not in (None, ""):
+            out.append(str(size).strip())
+    if not out:
+        # Many live records keep sizes only in the description.
+        desc = str(_field(product, "shortDescBn", "shortDescEn",
+                          "fullDescBn", "fullDescEn") or "")
+        m = re.search(r"(?i)size\s*[:\-]+\s*([A-Za-z0-9,\.\s/]{1,40})", desc)
+        if m:
+            raw = m.group(1).split("\n")[0]
+            out = [s.strip(" .") for s in re.split(r"[,./]", raw)
+                   if s.strip(" .") and len(s.strip(" .")) <= 6][:8]
+    return out
+
+
+def _colors(product):
+    colors = product.get("colors") or product.get("colours") or []
+    out = []
+    for color in colors if isinstance(colors, list) else []:
+        if isinstance(color, dict):
+            color = _field(color, "name", "label", "color", "value")
+        if color not in (None, ""):
+            out.append(str(color).strip())
+    return out
+
+
+def exact_product_url(sku):
+    code = str(sku or "").strip().upper()
+    if not code:
+        return ""
+    if not re.match(r"^(SKU|TNX)-", code):
+        code = "SKU-" + code
+    return TAWZOON_SITE + "?product=" + quote(code)
+
+
 def normalise_product(product):
     if not isinstance(product, dict):
         return None
-    name = _field(product, "name", "title", "product_name")
-    sku = _field(product, "sku", "code", "product_code", "id")
+    if isinstance(product.get("product"), dict):  # visual-search wrapper
+        wrapper = product
+        product = dict(product["product"])
+        product["_matchScore"] = wrapper.get("matchScore")
+        product["_isExactMatch"] = wrapper.get("isExactMatch")
+    if product.get("isActive") is False or product.get("isArchived") is True:
+        return None
+    name = _field(product, "nameEn", "nameBn", "name", "title", "product_name")
+    name_bn = _field(product, "nameBn", "name", "title")
+    sku = _field(product, "productCode", "sku", "code", "product_code")
     if not name and not sku:
         return None
+    sku_text = str(sku or "").strip().upper()
+    supplied_url = str(_field(product, "url", "link", "product_url") or "").strip()
     return {
         "name": str(name or "").strip(),
-        "sku": str(sku or "").strip(),
-        "price": _field(product, "sale_price", "price", "regular_price"),
-        "stock": _field(product, "stock", "quantity", "in_stock"),
-        "url": str(_field(product, "url", "link", "product_url") or "").strip(),
+        "name_bn": str(name_bn or "").strip(),
+        "sku": sku_text,
+        "id": str(product.get("id") or "").strip(),
+        "price": _field(product, "sellingPrice", "sale_price", "price"),
+        "regular_price": _field(product, "regularPrice", "regular_price"),
+        "stock": _field(product, "stockQuantity", "stock", "quantity"),
+        "stock_status": str(product.get("stockStatus") or "").strip(),
+        "sizes": _sizes(product),
+        "colors": _colors(product),
+        "category": str(_field(product, "parentSub", "subcategoryBn",
+                               "subcategoryEn", "categorySlug") or "").strip(),
+        "match_score": product.get("_matchScore"),
+        "is_exact_match": product.get("_isExactMatch"),
+        # Verified exact-link pattern; only from the live product code.
+        "url": exact_product_url(sku_text) if sku_text else supplied_url,
     }
 
 
-def fetch_catalog(query=""):
-    """Fetch the verified live catalog/search JSON, if configured.
+def _is_normalised(product):
+    return isinstance(product, dict) and "url" in product and "sku" in product \
+        and "stock_status" in product
 
-    Returns [] when no verified endpoint is configured or the
-    fetch fails — the caller then uses the safe site fallback.
-    """
-    search_url = (os.getenv("TAWZOON_PRODUCT_SEARCH_URL") or "").strip()
-    catalog_url = (os.getenv("TAWZOON_PRODUCT_CATALOG_URL") or "").strip()
-    url = ""
-    if search_url:
-        url = (search_url.replace("{query}", quote(query or ""))
-               .replace("{sku}", quote(extract_sku(query) or query or "")))
-    elif catalog_url:
-        url = catalog_url
-    if not url:
-        return []
+
+def _get_json(url, timeout=15):
+    """Return (status_code, json_or_None). Short cache for repeats."""
+    now = time.time()
+    cached = _CACHE.get(url)
+    if cached and now - cached[0] < _CACHE_TTL:
+        return cached[1], cached[2]
     try:
-        response = requests.get(url, timeout=8,
-                                headers={"Accept": "application/json"})
-        if response.status_code != 200:
-            return []
-        products = [normalise_product(p) for p in _product_list(response.json())]
-        return [p for p in products if p]
-    except (requests.RequestException, ValueError):
+        response = requests.get(
+            url, timeout=timeout,
+            headers={"Accept": "application/json",
+                     "User-Agent": "TawZoon-WhatsApp-Bot/1.0"})
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        result = (response.status_code, payload)
+    except requests.RequestException:
+        result = (0, None)
+    if result[0] in (200, 404):
+        _CACHE[url] = (now, result[0], result[1])
+    return result
+
+
+def fetch_product_detail(code):
+    """(status, product): found / not_found / unavailable."""
+    code = str(code or "").strip()
+    if not code:
+        return "unavailable", None
+    # Env override keeps the old configurable behaviour if ever set.
+    override = (os.getenv("TAWZOON_PRODUCT_SEARCH_URL") or "").strip()
+    if override:
+        url = (override.replace("{query}", quote(code))
+               .replace("{sku}", quote(code)))
+        status, payload = _get_json(url)
+        products = [normalise_product(p) for p in _product_list(payload)]
+        products = [p for p in products if p]
+        if status == 200 and products:
+            return "found", products[0]
+        return ("not_found" if status == 404 else "unavailable"), None
+    status, payload = _get_json(PRODUCT_API + "/" + quote(code))
+    if status == 200 and isinstance(payload, dict):
+        product = normalise_product(payload)
+        if product:
+            return "found", product
+        return "not_found", None
+    if status == 404:
+        return "not_found", None
+    return "unavailable", None
+
+
+def fetch_catalog(query=""):
+    """Live name search. Returns normalised products ([] on failure)."""
+    override = (os.getenv("TAWZOON_PRODUCT_CATALOG_URL") or "").strip()
+    if override:
+        status, payload = _get_json(override)
+    else:
+        url = PRODUCT_API + "?search=" + quote(query or "") + "&page=1&limit=200"
+        status, payload = _get_json(url)
+    if status != 200:
         return []
+    products = [normalise_product(p) for p in _product_list(payload)]
+    return [p for p in products if p]
 
 
-def search_products(query, catalog=None):
-    """Exact SKU/name match first; conservative fuzzy last.
-
-    Returns one product dict or None. Never guesses a link:
-    the returned product carries a URL only if live data had one.
-    """
+def _match_in_catalog(query, products):
     cleaned = clean_product_query(query)
-    if not cleaned:
+    if not cleaned or not products:
         return None
-    products = catalog if catalog is not None else fetch_catalog(cleaned)
-    products = [normalise_product(p) if not _is_normalised(p) else p
-                for p in (products or [])]
-    products = [p for p in products if p]
-    if not products:
-        return None
-
-    sku = extract_sku(query) or (cleaned.upper() if re.fullmatch(r"[A-Za-z0-9\-]{4,}", cleaned) else "")
+    sku = extract_sku(query)
     if sku:
+        wanted_code = normalize(sku).replace(" ", "")
         for product in products:
-            if normalize(product["sku"]).replace(" ", "") == normalize(sku).replace(" ", ""):
+            code = normalize(product["sku"]).replace(" ", "")
+            if code == wanted_code or code == "sku" + wanted_code:
                 return product
-
+        return None
     wanted = normalize(cleaned)
-    for product in products:  # exact name
-        if normalize(product["name"]) == wanted:
+    for product in products:  # exact name (English or Bangla field)
+        if wanted in (normalize(product["name"]), normalize(product.get("name_bn"))):
             return product
-
     wanted_words = set(wanted.split())
     subset = [p for p in products
-              if wanted_words and wanted_words <= set(normalize(p["name"]).split())]
+              if wanted_words and (
+                  wanted_words <= set(normalize(p["name"]).split())
+                  or wanted_words <= set(normalize(p.get("name_bn")).split()))]
     if len(subset) == 1:
         return subset[0]
-
     scored = sorted(
-        ((SequenceMatcher(None, wanted, normalize(p["name"])).ratio(), p)
+        ((max(SequenceMatcher(None, wanted, normalize(p["name"])).ratio(),
+              SequenceMatcher(None, wanted, normalize(p.get("name_bn"))).ratio()), p)
          for p in products),
         key=lambda item: item[0], reverse=True)
     if scored and scored[0][0] >= 0.92:
@@ -221,12 +334,88 @@ def search_products(query, catalog=None):
     return None
 
 
-def _is_normalised(product):
-    return isinstance(product, dict) and "url" in product and "sku" in product
+def search_products(query, catalog=None):
+    """Exact match in a supplied catalog, else the live site."""
+    if catalog is not None:
+        products = [p if _is_normalised(p) else normalise_product(p)
+                    for p in catalog]
+        return _match_in_catalog(query, [p for p in products if p])
+    return search_live_product_result(query)[1]
+
+
+def search_live_product_result(query):
+    """(status, product): found / not_found / unavailable.
+
+    SKU/plain-digit/link queries use the detail endpoint, so an
+    invalid code is a real 404. Name queries use live search and
+    only an exact/unique match is claimed.
+    """
+    sku = extract_sku(query)
+    if sku:
+        return fetch_product_detail(sku)
+    cleaned = clean_product_query(query)
+    if not cleaned:
+        return "unavailable", None
+    products = fetch_catalog(cleaned)
+    if not products:
+        # Empty live search for a name = not found; a network failure
+        # also lands here, so the caller uses the safe fallback reply.
+        return "not_found", None
+    product = _match_in_catalog(query, products)
+    return ("found", product) if product else ("not_found", None)
+
+
+def search_live_product(query, catalog=None):
+    if catalog is not None:
+        return search_products(query, catalog=catalog)
+    return search_live_product_result(query)[1]
+
+
+def visual_search_live(image_bytes, image_mime="image/jpeg"):
+    """Site visual search. (status, product, detected_keywords).
+
+    Only a site-verified exact match (isExactMatch or score >=85,
+    the same rule the website UI uses) is returned as found.
+    """
+    if not image_bytes:
+        return "unavailable", None, []
+    mime = (image_mime or "image/jpeg").split(";")[0].strip() or "image/jpeg"
+    data_uri = "data:%s;base64,%s" % (
+        mime, base64.b64encode(image_bytes).decode())
+    try:
+        response = requests.post(
+            VISUAL_SEARCH_API, timeout=30,
+            headers={"Content-Type": "application/json",
+                     "User-Agent": "TawZoon-WhatsApp-Bot/1.0"},
+            json={"imageBase64": data_uri, "mimeType": mime})
+        if response.status_code != 200:
+            return "unavailable", None, []
+        payload = response.json()
+    except (requests.RequestException, ValueError):
+        return "unavailable", None, []
+    detected = payload.get("detectedItem") or {}
+    keywords = [str(k) for k in (detected.get("keywords") or []) if k]
+    matches = payload.get("matchedProducts") or []
+    if not matches:
+        return "not_found", None, keywords
+    top = normalise_product(matches[0])
+    if not top:
+        return "not_found", None, keywords
+    score = top.get("match_score")
+    if top.get("is_exact_match") or (isinstance(score, (int, float)) and score >= 85):
+        # Re-read the detail record so price/stock are current.
+        if top.get("sku"):
+            status, detail = fetch_product_detail(top["sku"])
+            if status == "found" and detail:
+                detail["match_score"] = score
+                detail["is_exact_match"] = top.get("is_exact_match")
+                return "found", detail, keywords
+        return "found", top, keywords
+    return "not_found", None, keywords
 
 
 def format_product_reply(product):
-    """Exact-info reply built only from live product fields."""
+    """Correct live info + exact product link. No work links."""
     if not product:
         return FALLBACK_REPLY
     bits = []
@@ -234,26 +423,25 @@ def format_product_reply(product):
         bits.append(product["name"])
     if product.get("sku"):
         bits.append(f"কোড: {product['sku']}")
-    first = "প্রোডাক্টটা পেয়েছি: " + ", ".join(bits) + "।"
+    reply = "প্রোডাক্টটা পেয়েছি: " + ", ".join(bits) + "।"
     details = []
     if product.get("price") not in (None, ""):
         details.append(f"দাম: {product['price']} টাকা")
-    stock = product.get("stock")
-    if stock not in (None, ""):
-        if isinstance(stock, bool):
-            details.append("স্টক আছে" if stock else "স্টক শেষ")
-        else:
-            details.append(f"স্টক: {stock}")
-    reply = first
+    regular = product.get("regular_price")
+    if regular not in (None, "") and str(regular) != str(product.get("price")):
+        details.append(f"আগের দাম: {regular} টাকা")
+    status = (product.get("stock_status") or "").lower()
+    if status == "in_stock":
+        details.append("স্টক আছে")
+    elif status in ("out_of_stock", "stock_out", "sold_out"):
+        details.append("স্টক শেষ")
+    elif product.get("stock") not in (None, ""):
+        details.append(f"স্টক: {product['stock']}")
+    if product.get("sizes"):
+        details.append("সাইজ: " + ", ".join(product["sizes"]))
+    if product.get("colors"):
+        details.append("কালার: " + ", ".join(product["colors"]))
     if details:
         reply += " " + ", ".join(details) + "।"
-    if product.get("url"):
-        reply += "\n" + product["url"]
-    else:
-        reply += "\n" + TAWZOON_SITE
+    reply += "\n" + (product.get("url") or TAWZOON_SITE)
     return reply
-
-
-def search_live_product(query, catalog=None):
-    """Search live data; return product dict or None."""
-    return search_products(query, catalog=catalog)

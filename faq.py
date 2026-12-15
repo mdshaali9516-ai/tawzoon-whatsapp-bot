@@ -26,6 +26,10 @@ DOWNLOAD_LINK = "https://tawzoon.ai.studio/download"
 GUIDE_LINK = "https://youtube.com/shorts/In_FoAMyM7Q?feature=share"
 WHATSAPP = "01337176925"  # legacy constant; never sent on WhatsApp
 TAWZOON_SITE = "https://tawzoon.ai.studio/"
+LOGIN_LINK = "https://tawzoon.ai.studio/login"
+DASHBOARD_LINK = "https://tawzoon.ai.studio/dashboard"
+ORDERS_LINK = "https://tawzoon.ai.studio/orders"
+CART_LINK = "https://tawzoon.ai.studio/cart"
 
 # The 3 links, nicely in serial — exactly as Sha Ali gave them,
 # minus the hashtags (he said those went by mistake).
@@ -70,18 +74,26 @@ _INTENT_KEYWORDS = [
         "taka uthano", "বিকাশে টাকা", "bkash e taka", "নগদে টাকা",
         "পেমেন্ট কিভাবে পাবো", "payment kivabe",
     ]),
-    ("dashboard_help", ["dashboard e ki", "dashboard ki", "ড্যাশবোর্ডে কি", "ড্যাশবোর্ড কি", "dashboard theke", "ড্যাশবোর্ড থেকে"]),
-    ("orders_tracking", ["order status", "order tracking", "tracking", "track order", "অর্ডার স্ট্যাটাস", "অর্ডার ট্র্যাকিং", "ট্র্যাকিং", "order koi", "অর্ডার কোথায়", "orders page", "অর্ডারস পেজ", "pending order", "delivered order", "cancelled order", "returned order"]),
+    ("login_help", ["login kivabe", "login korte", "লগইন কিভাবে", "লগইন করতে", "login link", "লগইন লিংক", "sign in", "সাইন ইন", "login page", "লগইন পেজ"]),
+    ("dashboard_help", ["dashboard", "ড্যাশবোর্ড"]),
+    ("orders_tracking", ["order status", "order tracking", "tracking", "track order", "অর্ডার স্ট্যাটাস", "অর্ডার ট্র্যাকিং", "ট্র্যাকিং", "order koi", "অর্ডার কোথায়", "orders", "অর্ডারস", "pending order", "delivered order", "cancelled order", "returned order", "order list", "অর্ডার লিস্ট"]),
     ("cart_checkout", ["cart", "কার্ট", "checkout", "চেকআউট", "add to cart", "sale price change", "profit hisab", "প্রফিট হিসাব"]),
-    ("balance_income", ["balance", "ব্যালেন্স", "income history", "ইনকাম হিস্ট্রি", "commission koto", "কমিশন কত", "add balance", "ব্যালেন্স যোগ", "wallet", "ওয়ালেট"]),
+    ("income_history", ["income history", "ইনকাম হিস্ট্রি", "income ledger", "আয়ের হিসাব", "transaction history", "লেনদেনের হিসাব"]),
+    ("balance_income", ["balance", "ব্যালেন্স", "commission koto", "কমিশন কত", "add balance", "ব্যালেন্স যোগ", "wallet", "ওয়ালেট"]),
     ("courses_help", ["course", "কোর্স", "training video", "ট্রেনিং ভিডিও", "guideline video panel"]),
     ("campaign_video", ["campaign", "ক্যাম্পেইন", "video generator", "ভিডিও জেনারেটর", "poster", "পোস্টার", "1080p video", "video edit app", "ভিডিও এডিট অ্যাপ"]),
     ("notifications_help", ["notification", "নোটিফিকেশন", "notice", "নোটিশ"]),
-    ("profile_account", ["profile edit", "প্রোফাইল এডিট", "change password", "পাসওয়ার্ড পরিবর্তন", "login history", "লগইন হিস্ট্রি", "logout other", "অন্য ডিভাইস লগআউট"]),
+    ("profile_account", ["profile", "প্রোফাইল", "password", "পাসওয়ার্ড", "login history", "লগইন হিস্ট্রি", "logout other", "অন্য ডিভাইস লগআউট"]),
     ("create_website", ["create website", "ওয়েবসাইট তৈরি", "nijer shop", "নিজের শপ", "shop link", "শপ লিংক", "website banabo", "ওয়েবসাইট বানাব"]),
-    ("home_shop", ["home page", "হোম পেজ", "category", "ক্যাটাগরি", "wishlist", "উইশলিস্ট", "favourite", "favorite", "ফেভারিট", "copy post", "image download product", "sku copy"]),
+    ("referral_help", ["referral code", "রেফারেল কোড", "referral page", "রেফারেল পেজ", "referral link", "রেফারেল লিংক", "referral income kothay", "রেফারেল ইনকাম কোথায়"]),
+    ("favorites_help", ["favourite", "favorite", "favourites", "favorites", "ফেভারিট", "wishlist", "উইশলিস্ট", "পছন্দের প্রোডাক্ট", "pochonder product"]),
+    ("categories_help", ["category", "categories", "ক্যাটাগরি", "ক্যাটাগরী"]),
+    ("all_products", ["all product", "all products", "সব প্রোডাক্ট", "সকল পণ্য", "shob product", "sob product"]),
+    ("products_work", ["ki ki product ache kaj", "product ache kaj korte", "কি কি প্রোডাক্ট আছে কাজ", "কী কী পণ্য আছে কাজ", "product dekhe kaj", "প্রোডাক্ট দেখে কাজ"]),
+    ("products_list", ["ki ki product", "কি কি প্রোডাক্ট", "কী কী পণ্য", "ki product ache", "কি প্রোডাক্ট আছে", "product list", "প্রোডাক্ট লিস্ট", "product dekhao", "প্রোডাক্ট দেখাও", "product dekhte chai", "প্রোডাক্ট দেখতে চাই"]),
+    ("home_shop", ["home page", "হোম পেজ", "home link", "হোম লিংক", "website link", "ওয়েবসাইট লিংক", "copy post", "image download product", "sku copy"]),
     ("product_page", ["size select", "সাইজ সিলেক্ট", "product page", "প্রোডাক্ট পেজ", "stock ache", "স্টক আছে", "return policy product", "রিটার্ন পলিসি"]),
-    ("support_help", ["help support", "হেল্প সাপোর্ট", "support page", "সাপোর্ট পেজ", "faq", "জিজ্ঞাসা"]),
+    ("support_help", ["help support", "হেল্প সাপোর্ট", "support page", "সাপোর্ট পেজ", "faq", "জিজ্ঞাসা", "help lagbe", "হেল্প লাগবে", "support lagbe"]),
     ("product_buy", [
         "এটা নিবো", "eta nibo", "এটা নিতে চাই", "eta nite chai",
         "কিনতে চাই", "kinte chai", "অর্ডার করতে চাই", "order korte chai",
@@ -167,6 +179,10 @@ def detect_intent(text, has_image=False):
     A screenshot with no (or unclear) text is its own intent.
     """
     lowered = (text or "").strip().lower()
+    if ("product" in lowered or "প্রোডাক্ট" in lowered or "পণ্য" in lowered) and \
+            any(w in lowered for w in ("kaj", "কাজ", "work", "resell", "রিসেল")) and \
+            any(w in lowered for w in ("ki ki", "কি কি", "কী কী", "ache", "আছে", "dekhe", "দেখে")):
+        return "products_work"
 
     if lowered:
         for intent, keywords in _INTENT_KEYWORDS:
@@ -265,60 +281,102 @@ _REPLIES = {
     ),
     "product_price": PRODUCT_FALLBACK_REPLY,
     "screenshot": PRODUCT_FALLBACK_REPLY,
+    "login_help": (
+        "এই লিংকে ক্লিক করে লগইন করুন:\n" + LOGIN_LINK +
+        "\nলগইনের পর ড্যাশবোর্ড থেকে অর্ডার, ব্যালেন্স আর বাকি "
+        "সেকশনগুলোতে যেতে পারবেন।"
+    ),
     "dashboard_help": (
-        "ড্যাশবোর্ডে আপনার ব্যালেন্স, মোট কমিশন, মোট উত্তোলন আর "
-        "পেন্ডিং উত্তোলন দেখতে পারবেন। ওখান থেকেই অর্ডার, কার্ট, "
-        "কোর্স, ক্যাম্পেইন, রেফারেল আর টাকা উত্তোলনে যেতে পারবেন।"
+        "এই লিংকে ক্লিক করলেই ড্যাশবোর্ড খুলবে:\n" + DASHBOARD_LINK +
+        "\nওখানে ব্যালেন্স, মোট কমিশন, মোট উত্তোলন আর পেন্ডিং "
+        "উত্তোলন দেখতে পারবেন; অর্ডার, কার্ট, কোর্স, ক্যাম্পেইন, "
+        "রেফারেল আর টাকা উত্তোলনেও ওখান থেকে যাওয়া যায়।"
     ),
     "orders_tracking": (
-        "অর্ডারস পেজে গেলে পেন্ডিং, প্রসেসিং, শিপড, ডেলিভারড, "
-        "ক্যানসেলড আর রিটার্নড — সব অবস্থার অর্ডার আলাদা করে "
-        "দেখতে পারবেন। স্ট্যাটাস, তারিখ বা সার্চ দিয়ে খুঁজলেই "
-        "আপনার অর্ডারের বর্তমান অবস্থা বুঝতে পারবেন।"
+        "এই লিংকে ক্লিক করলেই অর্ডারস খুলবে:\n" + ORDERS_LINK +
+        "\nওখানে পেন্ডিং, প্রসেসিং, শিপড, ডেলিভারড, ক্যানসেলড "
+        "আর রিটার্নড অর্ডার আলাদা করে দেখতে পারবেন। স্ট্যাটাস, "
+        "তারিখ বা সার্চ দিয়ে ট্র্যাকিংও করা যাবে।"
     ),
     "cart_checkout": (
-        "কার্টে প্রোডাক্টের সেল প্রাইস বদলাতে, পরিমাণ বাড়াতে-কমাতে "
-        "আর প্রফিটের হিসাব দেখতে পারবেন, চাইলে আইটেম সরাতেও "
-        "পারবেন। চেকআউটে কাস্টমারের নাম, মোবাইল, ঠিকানা, জেলা, "
-        "থানা আর ডেলিভারির ধরন দিতে হয়; অগ্রিম ডেলিভারি চার্জ "
-        "আর প্রফিটের হিসাব চেকআউটেই দেখানো থাকে।"
+        "এই লিংকে ক্লিক করলেই কার্ট খুলবে:\n" + CART_LINK +
+        "\nকার্টে সেল প্রাইস বদলাতে, পরিমাণ বাড়াতে-কমাতে আর "
+        "প্রফিটের হিসাব দেখতে পারবেন। চেকআউটে কাস্টমারের নাম, "
+        "মোবাইল, ঠিকানা, জেলা, থানা আর ডেলিভারির ধরন দিতে হয়।"
+    ),
+    "income_history": (
+        "এই লিংকে ড্যাশবোর্ডে ঢুকে ইনকাম হিস্ট্রি অংশে যান:\n"
+        + DASHBOARD_LINK +
+        "\nওখানে কবে কত টাকা যোগ বা কাটা হয়েছে, তার তারিখসহ "
+        "হিসাব দেখতে পারবেন।"
     ),
     "balance_income": (
-        "ড্যাশবোর্ডে ব্যালেন্স দেখতে পারবেন, আর ইনকাম হিস্ট্রিতে "
-        "কবে কত যোগ বা কাটা হয়েছে তার হিসাব থাকবে। ব্যালেন্স "
-        "যোগ করতে অ্যাড ব্যালেন্স থেকে বিকাশ, নগদ বা নেক্সাস পে "
-        "বেছে ট্রানজেকশন আইডি দিতে হয়।"
+        "এই লিংকে ড্যাশবোর্ডে ঢুকলেই ব্যালেন্স দেখতে পারবেন:\n"
+        + DASHBOARD_LINK +
+        "\nব্যালেন্স যোগ করতে অ্যাড ব্যালেন্স থেকে বিকাশ, নগদ বা "
+        "নেক্সাস পে বেছে ট্রানজেকশন আইডি দিতে হয়।"
     ),
     "courses_help": (
         "কোর্সেস অংশে অ্যাকাউন্ট খোলা, অ্যাপ ইনস্টল, অর্ডার করা "
         "আর প্রোডাক্ট শেয়ার — এই গাইড ভিডিওগুলো আছে। কোনটা "
-        "দেখা শেষ হয়েছে, অগ্রগতিও ওখানে দেখতে পারবেন।"
+        "দেখা শেষ হয়েছে, অগ্রগতিও ওখানে দেখতে পারবেন। ড্যাশবোর্ড:\n" + DASHBOARD_LINK
     ),
     "campaign_video": (
         "ক্যাম্পেইনস অংশে ভিডিও জেনারেটর দিয়ে প্রোডাক্টের ভিডিও "
         "বানিয়ে প্রিভিউ দেখতে পারবেন, আর পোস্টার জেনারেটরে "
-        "টেমপ্লেট বেছে ক্যাম্পেইন পোস্টারও বানাতে পারবেন।"
+        "টেমপ্লেট বেছে ক্যাম্পেইন পোস্টারও বানাতে পারবেন। ড্যাশবোর্ড:\n" + DASHBOARD_LINK
     ),
     "notifications_help": (
         "নোটিফিকেশন পেজে সব নোটিশ একসাথে দেখতে পারবেন, চাইলে "
         "সব পড়া হয়েছে বলে চিহ্নিতও করতে পারবেন। পুরোনো নোটিশ "
-        "কিছুদিন পর নিজে থেকেই মুছে যায়।"
+        "কিছুদিন পর নিজে থেকেই মুছে যায়। ড্যাশবোর্ড:\n" + DASHBOARD_LINK
     ),
     "profile_account": (
         "প্রোফাইল থেকে নিজের তথ্য বদলাতে আর পাসওয়ার্ড পরিবর্তন "
         "করতে পারবেন। লগইন হিস্ট্রিতে কোন ডিভাইসে লগইন আছে "
-        "দেখা যায়, চাইলে অন্য ডিভাইসগুলো থেকে লগআউটও করা যায়।"
+        "দেখা যায়, চাইলে অন্য ডিভাইসগুলো থেকে লগআউটও করা যায়। ড্যাশবোর্ড:\n" + DASHBOARD_LINK
     ),
     "create_website": (
         "ক্রিয়েট ওয়েবসাইট অংশ থেকে নিজের শপের নাম, যোগাযোগের "
         "তথ্য আর থিমের রং বদলাতে পারবেন। ওখান থেকে শপের লিংক "
-        "কপি করে শেয়ার করা আর শপটা দেখে নেওয়াও যায়।"
+        "কপি করে শেয়ার করা আর শপটা দেখে নেওয়াও যায়। ড্যাশবোর্ড:\n" + DASHBOARD_LINK
+    ),
+    "referral_help": (
+        "এই লিংকে ড্যাশবোর্ডে ঢুকে রেফারেল অংশে যান:\n"
+        + DASHBOARD_LINK +
+        "\nওখানে আপনার রেফারেল কোড, শেয়ার লিংক আর রেফারেল "
+        "ইনকাম দেখতে পারবেন।"
+    ),
+    "favorites_help": (
+        "এই হোম লিংকে ঢুকে উপরে পছন্দ/ফেভারিট অংশে যান:\n"
+        + TAWZOON_SITE +
+        "\nআগে পছন্দ করে রাখা প্রোডাক্টগুলো ওখানে একসাথে "
+        "দেখতে পারবেন।"
+    ),
+    "categories_help": (
+        "সব ক্যাটাগরি এই হোম লিংকেই পাবেন:\n" + TAWZOON_SITE +
+        "\nক্যাটাগরিতে ক্লিক করলেই ওই ধরনের প্রোডাক্টগুলো "
+        "দেখতে পারবেন, উপরে সার্চও করতে পারবেন।"
+    ),
+    "all_products": (
+        "সব প্রোডাক্ট এই হোম লিংকেই দেখতে পারবেন:\n" + TAWZOON_SITE +
+        "\nওখানে সকল পণ্য, ক্যাটাগরি আর সার্চ — সব একসাথে আছে।"
+    ),
+    "products_list": (
+        "আমাদের সব প্রোডাক্ট এই হোম লিংকে দেখতে পারবেন:\n"
+        + TAWZOON_SITE +
+        "\nক্যাটাগরি ধরে দেখতে পারবেন, আবার উপরে নাম, কোড বা "
+        "ছবি দিয়ে সার্চও করতে পারবেন।"
+    ),
+    "products_work": (
+        "সব প্রোডাক্ট আগে এই হোম লিংকে দেখে নিন:\n" + TAWZOON_SITE +
+        "\n\nআর কাজ শুরু করতে:\n" + LINKS_BLOCK
     ),
     "home_shop": (
-        "হোমে সার্চ আর ক্যাটাগরি দিয়ে প্রোডাক্ট খুঁজতে পারবেন। "
-        "প্রোডাক্ট কার্ডে পাইকারি দাম, সেল প্রাইস আর প্রফিট "
-        "দেখা যায়; কোড কপি, উইশলিস্টে রাখা, পোস্ট কপি আর "
-        "ছবি ডাউনলোডও করা যায়।"
+        "এই হোম লিংকে ঢুকলেই সার্চ আর ক্যাটাগরি দিয়ে প্রোডাক্ট "
+        "খুঁজতে পারবেন:\n" + TAWZOON_SITE +
+        "\nপ্রোডাক্ট কার্ডে দাম আর প্রফিট দেখা যায়; কোড কপি, "
+        "পছন্দে রাখা, পোস্ট কপি আর ছবি ডাউনলোডও করা যায়।"
     ),
     "product_page": (
         "প্রোডাক্ট পেজে আগে সাইজ বেছে নিতে হয়, তারপর কার্টে "
@@ -328,13 +386,13 @@ _REPLIES = {
     "support_help": (
         "হেল্প বা সাপোর্ট অংশে সাধারণ জিজ্ঞাসার উত্তর পাবেন। "
         "ওখানে সমাধান না পেলে এখানে লিখে জানান, আমরা দেখে "
-        "বুঝিয়ে দেব।"
+        "বুঝিয়ে দেব। ড্যাশবোর্ড:\n" + DASHBOARD_LINK
     ),
     "human_handoff": HANDOFF_REPLY,
     "withdraw": (
         "ড্যাশবোর্ড থেকে টাকা উত্তোলনে যান। সেখানে উত্তোলনযোগ্য "
         "ব্যালেন্স দেখে বিকাশ বা নগদ বেছে ক্যাশ আউট বা সেন্ড মানি "
-        "করতে পারবেন, আর আগের উত্তোলনের হিস্ট্রিও দেখতে পারবেন।"
+        "করতে পারবেন, আর আগের উত্তোলনের হিস্ট্রিও দেখতে পারবেন। ড্যাশবোর্ড:\n" + DASHBOARD_LINK
     ),
     "product_buy": PRODUCT_FALLBACK_REPLY,
     "marketing": (

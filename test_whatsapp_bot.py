@@ -50,9 +50,9 @@ check("kaj links once each", r and r[0][1].count("tawzoon.ai.studio/download") =
 r = send(payload("pai nai", wa="8801700000002", name="Tanvir"))
 check("pai nai resends links", r and "tawzoon.ai.studio/download" in r[0][1], r)
 r = send(payload("Assalamualaikum", wa="8801700000003", name="Rahim"))
-check("full salam", r and "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ" in r[0][1], r)
+check("full salam first", r and r[0][1].startswith("ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ"), r)
 r = send(payload("malik ke", wa="8801700000003", name="Rahim"))
-check("owner Sha Ali kept", r and "শাহ আলী" in r[0][1], r)
+check("owner Sha Ali no H", r and "শা আলী" in r[0][1] and "শাহ আলী" not in r[0][1], r)
 r = send(payload("order kivabe", wa="8801700000004", name="Rahim"))
 check("order reply", r and "ড্যাশবোর্ডে" in r[0][1], r)
 r = send(payload("customer er tottho ki ki nibo", wa="8801700000004", name="Rahim"))
@@ -102,49 +102,88 @@ check("read/typing marked", len(READ) > 0)
 
 # --- A-to-Z panel knowledge (FAQ fallback path) ---
 panel_cases = [
-    ("dashboard e ki ki ache", "ব্যালেন্স"),
-    ("order tracking kivabe", "পেন্ডিং"),
-    ("cart e profit hisab", "সেল প্রাইস"),
-    ("balance income history", "ইনকাম হিস্ট্রি"),
+    ("dashboard e ki ki ache", "tawzoon.ai.studio/dashboard"),
+    ("order tracking kivabe", "tawzoon.ai.studio/orders"),
+    ("cart e profit hisab", "tawzoon.ai.studio/cart"),
+    ("income history kothay", "ইনকাম হিস্ট্রি"),
+    ("balance koto ache", "tawzoon.ai.studio/dashboard"),
     ("course video kothay", "অ্যাকাউন্ট খোলা"),
     ("campaign video generator", "ভিডিও জেনারেটর"),
     ("notification kivabe dekhbo", "নোটিশ"),
     ("profile edit password", "পাসওয়ার্ড"),
     ("create website shop link", "শপের"),
     ("withdraw kivabe", "উত্তোলনযোগ্য"),
+    ("login kivabe korbo", "tawzoon.ai.studio/login"),
+    ("referral code kothay", "রেফারেল কোড"),
+    ("favourite product kothay", "পছন্দ"),
+    ("category ki ki ache", "ক্যাটাগরি"),
+    ("all products dekhao", "সব প্রোডাক্ট"),
+    ("ki ki product ache", "tawzoon.ai.studio/"),
+    ("home page link den", "tawzoon.ai.studio/"),
+    ("help support lagbe", "সাপোর্ট"),
 ]
 for i, (q, needle) in enumerate(panel_cases):
     r = send(payload(q, wa=f"88017000002{i:02d}", name="Rahim"))
-    check(f"panel {q}", r and needle in r[0][1] and "01337176925" not in r[0][1], r)
+    check(f"panel {q}", r and needle in r[0][1] and "01337176925" not in r[0][1] and "youtube.com/shorts" not in r[0][1], r)
 
 # hello must not trigger salam; salam only when customer greets first
 r = send(payload("hello", wa="8801700000300", name="Rahim"))
 check("hello no salam", r and "ওয়ালাইকুম" not in r[0][1], r)
 
-# --- product exact search with mock live catalog ---
+# --- product exact search (live-shaped records, mocked transport) ---
 CATALOG = [
-    {"name": "Premium Solid Hoodie", "sku": "29968", "price": 850,
-     "stock": 12, "url": "https://tawzoon.ai.studio/example-live-link"},
-    {"name": "Premium Contrast Hoodie", "sku": "29969", "price": 900,
-     "stock": 3, "url": "https://tawzoon.ai.studio/example-live-link-2"},
+    {"nameEn": "Pure Cotton full Sleeve Check Shirt", "nameBn": "Pure Cotton full Sleeve Check Shirt",
+     "productCode": "SKU-19772", "sellingPrice": 650, "regularPrice": 765,
+     "stockStatus": "in_stock", "sizes": ["M", "L", "XL"], "isActive": True},
+    {"nameEn": "Premium Stylish North Face Hoodie", "nameBn": "Premium Stylish North Face Hoodie",
+     "productCode": "SKU-32633", "sellingPrice": 800, "regularPrice": 941,
+     "stockStatus": "in_stock", "stockQuantity": 50, "sizes": [], "isActive": True},
 ]
-bot.search_live_product = lambda q: product_search.search_products(q, catalog=CATALOG)
-r = send(payload("Premium Solid Hoodie dam koto", wa="8801700000301", name="Rahim"))
-check("product name exact", r and "Premium Solid Hoodie" in r[0][1] and "850" in r[0][1] and "example-live-link" in r[0][1] and "01337176925" not in r[0][1], r)
-r = send(payload("SKU-29968", wa="8801700000302", name="Rahim"))
-check("product sku exact", r and "29968" in r[0][1] and "example-live-link" in r[0][1], r)
+def fake_result(q):
+    sku = product_search.extract_sku(q)
+    if sku:
+        hit = product_search.search_products(q, catalog=CATALOG)
+        return ("found", hit) if hit else ("not_found", None)
+    hit = product_search.search_products(q, catalog=CATALOG)
+    return ("found", hit) if hit else ("not_found", None)
+bot.search_live_product_result = fake_result
+bot.visual_search_live = lambda b, m=None: ("not_found", None, [])
+r = send(payload("Pure Cotton full Sleeve Check Shirt dam koto", wa="8801700000301", name="Rahim"))
+check("product name exact+link", r and "Pure Cotton full Sleeve Check Shirt" in r[0][1] and "650" in r[0][1] and "?product=SKU-19772" in r[0][1] and "download" not in r[0][1], r)
+r = send(payload("SKU-19772", wa="8801700000302", name="Rahim"))
+check("product sku exact", r and "SKU-19772" in r[0][1] and "?product=SKU-19772" in r[0][1], r)
+r = send(payload("19772", wa="8801700000307", name="Rahim"))
+check("plain digits reply", r and "?product=SKU-19772" in r[0][1], r)
+r = send(payload("19772 code er product ta den", wa="8801700000308", name="Rahim"))
+check("digits+code reply", r and "?product=SKU-19772" in r[0][1], r)
+r = send(payload("https://tawzoon.ai.studio/?product=SKU-32633", wa="8801700000309", name="Rahim"))
+check("product link reply", r and "North Face Hoodie" in r[0][1] and "?product=SKU-32633" in r[0][1], r)
+r = send(payload("SKU-999999 product ta ache?", wa="8801700000310", name="Rahim"))
+check("invalid sku reply", r and "কোনো প্রোডাক্ট পাওয়া যায়নি" in r[0][1] and "download" not in r[0][1], r)
 r = send(payload("lal jama kinbo", wa="8801700000303", name="Rahim"))
-check("product no-match fallback", r and "tawzoon.ai.studio/" in r[0][1] and "example-live-link" not in r[0][1], r)
+check("product no-match fallback", r and "tawzoon.ai.studio/" in r[0][1] and "?product=" not in r[0][1], r)
 check("fuzzy too-different rejected", product_search.search_products("blue saree", catalog=CATALOG) is None)
 check("bangla digit sku", product_search.extract_sku("SKU-২৯৯৬৮") == "29968")
+check("extract plain code sentence", product_search.extract_sku("19772 code er product") == "19772")
 
-# image -> extracted query -> exact catalog match only
-bot.extract_product_query_from_image = lambda **k: "Premium Solid Hoodie"
+# image: site visual search exact first; then vision-query fallback
+bot.visual_search_live = lambda b, m=None: ("found", product_search.normalise_product(CATALOG[1]), ["SKU-32633"])
 r = send(payload(mtype="image", extra={"image": {"id": "m2", "caption": "eta"}}, wa="8801700000304", name="Rahim"))
-check("image extracted exact match", r and "Premium Solid Hoodie" in r[0][1] and "example-live-link" in r[0][1], r)
+check("image visual exact match", r and "North Face Hoodie" in r[0][1] and "?product=SKU-32633" in r[0][1] and "download" not in r[0][1], r)
+bot.visual_search_live = lambda b, m=None: ("not_found", None, [])
+bot.extract_product_query_from_image = lambda **k: "Pure Cotton full Sleeve Check Shirt"
+r = send(payload(mtype="image", extra={"image": {"id": "m3", "caption": ""}}, wa="8801700000311", name="Rahim"))
+check("image vision-query exact", r and "?product=SKU-19772" in r[0][1], r)
 bot.extract_product_query_from_image = lambda **k: "unknown thing"
-r = send(payload(mtype="image", extra={"image": {"id": "m3", "caption": ""}}, wa="8801700000305", name="Rahim"))
-check("image no-match fallback", r and "tawzoon.ai.studio/" in r[0][1] and "example-live-link" not in r[0][1], r)
+r = send(payload(mtype="image", extra={"image": {"id": "m4", "caption": ""}}, wa="8801700000305", name="Rahim"))
+check("image no-match fallback", r and "tawzoon.ai.studio/" in r[0][1] and "?product=" not in r[0][1], r)
+
+# products + work: home link first, then work links
+r = send(payload("ki ki product ache ami kaj korte chai", wa="8801700000312", name="Tanvir"))
+check("products+work home+links", r and r[0][1].count("tawzoon.ai.studio/") >= 1 and "tawzoon.ai.studio/download" in r[0][1] and "tawzoon.ai.studio/register" in r[0][1], r)
+# profile: no work links
+r = send(payload("profile password change", wa="8801700000313", name="Rahim"))
+check("profile no work links", r and "পাসওয়ার্ড" in r[0][1] and "download" not in r[0][1] and "youtube" not in r[0][1], r)
 
 # work intent still gets links, not product fallback
 r = send(payload("ami kaj korte cai", wa="8801700000306", name="Tanvir"))

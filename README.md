@@ -44,3 +44,44 @@ When verified, set `TAWZOON_PRODUCT_CATALOG_URL` (JSON catalog) or
 placeholders) on Railway. Until then product queries safely fall
 back to https://tawzoon.ai.studio/ search/camera guidance.
 WhatsApp replies never contain a contact number.
+
+## Live product search training (2026-12-15)
+
+Public TawZoon endpoints found from the public site JS only
+(no AI Studio, no login, no secrets) and verified live 2026-12-15:
+
+- `GET /api/public/products/{SKU-or-plain-digits}` — exact product.
+  `SKU-19772` and `19772` both return Pure Cotton full Sleeve Check
+  Shirt, 650 taka, in stock, sizes M/L/XL. `SKU-32633` returns
+  Premium Stylish North Face Hoodie, 800 taka. `SKU-999999` returns
+  HTTP 404, so the bot replies the code was not found.
+- `GET /api/public/products?search={name}&page=1&limit=200` — broad
+  name search; the bot claims a product only on exact/unique name
+  match, never the first broad result.
+- `POST /api/public/visual-search` with
+  `{"imageBase64": "data:image/...;base64,...", "mimeType": ...}` —
+  customer product picture. Verified with the SKU-32633 hoodie
+  photo: top match SKU-32633, score 99, exact. Bot claims a match
+  only when `isExactMatch` or score >= 85 (same as the website);
+  similar-only results fall back to home search/camera guidance.
+- Exact product link sent: `https://tawzoon.ai.studio/?product=SKU-...`
+  (opens that product inside TawZoon). Product/profile replies never
+  carry extra work links.
+- Section one-click links: home/all products/categories/favourites
+  `https://tawzoon.ai.studio/`, register `/register`, login `/login`,
+  dashboard (balance, withdraw, income history, notifications,
+  courses, campaign/video, create website, referral,
+  profile/password, help) `/dashboard`, orders/tracking `/orders`,
+  cart `/cart`, download `/download`.
+- "Ki ki product ache" -> home link. Products + work -> home link
+  first, then download/register/guide links.
+- Full salam reply starts with "ওয়ালাইকুমুস সালাম ওয়া রাহমাতুল্লাহ";
+  owner is শা আলী (no H).
+
+Local tests: `python3 test_whatsapp_bot.py` (61 checks).
+Status 2026-12-15: local code + tests done, NOT deployed/uploaded
+yet. Remaining: deploy with owner approval, then live WhatsApp test
+from another number (salam, hello, work links, pai nai, products,
+products+work, SKU-19772, 19772, name, invalid SKU-999999, product
+picture, every section link, profile no extra links, owner name,
+human handoff, owner pause + other chat). Messenger bot untouched.
