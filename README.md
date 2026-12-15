@@ -33,3 +33,14 @@ chat only, human handoff pauses, product buyers get WhatsApp number.
 ## Local test
 python3 test_whatsapp_bot.py
 
+
+## Product search (15 Dec 2026)
+`product_search.py` searches live TawZoon product data by exact
+name/SKU (image: Gemini vision extracts name/SKU first, then the
+live catalog must match). No verified public product endpoint/URL
+pattern was found on 2026-12-15, so no product link is invented.
+When verified, set `TAWZOON_PRODUCT_CATALOG_URL` (JSON catalog) or
+`TAWZOON_PRODUCT_SEARCH_URL` (JSON search, `{query}`/`{sku}`
+placeholders) on Railway. Until then product queries safely fall
+back to https://tawzoon.ai.studio/ search/camera guidance.
+WhatsApp replies never contain a contact number.

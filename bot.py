@@ -19,7 +19,10 @@ import requests
 from dotenv import load_dotenv
 from flask import Flask, request
 
-from ai import get_ai_reply
+from ai import get_ai_reply, extract_product_query_from_image
+from product_search import (FALLBACK_REPLY as PRODUCT_FALLBACK,
+                            format_product_reply, is_likely_product_query,
+                            search_live_product)
 from faq import detect_intent, intent_reply, faq_reply, LINKS_BLOCK
 
 load_dotenv()
@@ -179,7 +182,7 @@ def handle_message(message, profile_name="", contact_wa_id=None):
         reply = re.sub(r"https?://\S+", "", reply)
         reply = re.sub(r"\n*প্রথমে অ্যাপ.*", "", reply, flags=re.S).strip() + "\n\n" + LINKS_BLOCK
         LINKS_SENT.add(sender)
-    if intent in ("unknown", "screenshot"):
+    if intent == "unknown" and "tawzoon.ai.studio" not in reply:
         reply = re.sub(r"\s*(এখানে|লিংক)?:?\s*$", "।",
                        re.sub(r"https?://\S+", "", reply).strip())
     if "tawzoon.ai.studio/download" in reply:
@@ -193,21 +196,14 @@ def handle_message(message, profile_name="", contact_wa_id=None):
 https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"""
     elif "office" in low or "অফিস" in text:
         reply = "স্যার, আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশ।"
-    elif "dam" in low or "দাম" in text:
-        reply = "স্যার, এই ওয়েবসাইটে ঢুকে উপরে সার্চ আইকনে প্রোডাক্টের ছবি দিয়ে সার্চ করে সব ডিটেইলস দেখতে পারবেন:\nhttps://tawzoon.ai.studio/"
-    elif "product" in low or "প্রোডাক্ট" in text:
-        reply = "স্যার, একটু অপেক্ষা করুন। এই ওয়েবসাইটে ঢুকে উপরে সার্চ আইকনে প্রোডাক্টের ছবি দিয়ে সার্চ করে সব ডিটেইলস দেখতে পারবেন:\nhttps://tawzoon.ai.studio/"
     elif "pai nai" in low or "পাই নাই" in text:
         reply = "দুঃখিত, আবার পাঠিয়ে দিচ্ছি।\n\n" + LINKS_BLOCK
-    elif "product kinbo" in low or "প্রোডাক্ট কিনব" in text:
-        reply = ("আপনি কোন প্রোডাক্টটা নিতে চান বলুন। স্যার, এই নাম্বারে কথা বলুন, "
-                 "আপনার প্রোডাক্টটা দ্রুত ডেলিভারি হয়ে যাবে: ")
     elif "malik" in low or "মালিক কে" in text or "founder" in low:
         reply = "TawZoon অ্যাপের মালিক শাহ আলী।"
     elif "customer" in low or "কাস্টমার" in text or "তথ্য" in text:
         reply = ("কাস্টমারের কাছ থেকে এই তথ্যগুলো নিন:\n\nনাম:\nমোবাইল নাম্বার:\nজেলা:\n"
                  "থানা/উপজেলা:\nগ্রাম/এলাকা:\nবাসা/হোল্ডিং:\nপ্রোডাক্টের নাম:\nপরিমাণ:")
-    elif "order" in low or "অর্ডার" in text:
+    elif "order kivabe" in low or "অর্ডার কিভাবে" in text or low.strip() in ("order", "অর্ডার"):
         reply = ("অ্যাপের ভিতরে যান, ড্যাশবোর্ডে রিসেলিং ভিডিও আছে, দেখে নিতে পারেন। "
                  "প্রোডাক্টের উপরে ক্লিক করে অর্ডার করতে পারবেন, প্রসেসটা খুবই সহজ, "
                  "দেখলেই বুঝতে পারবেন।")
@@ -243,19 +239,83 @@ def add_respect(reply, name):
     reply = re.sub(r"ওয়ালাইকুম আসসালাম[!।,]?\s*", "", reply)
     reply = re.sub(r"^(হ্যালো\s*)?(স্যার|ম্যাম)[!।,]?\s*", "", reply.strip())
     reply = re.sub(r"([\u0980-\u09FF]+\s+){1,2}(স্যার|ম্যাম)", "", reply) if not owner else reply
+    url_lines = [ln.strip() for ln in reply.splitlines()
+                 if ln.strip().startswith(("http://", "https://"))]
+    if url_lines and "প্রথমে অ্যাপটা" not in reply:
+        reply = "\n".join(ln for ln in reply.splitlines()
+                          if ln.strip() not in url_lines)
     parts = reply.split("\n\nপ্রথমে অ্যাপটা")
     body = parts[0].strip()
     sents = re.split(r"(?<=[।!?])\s+", body)
     body = " ".join(sents[:2]).strip()
     reply = body + (("\n\nপ্রথমে অ্যাপটা" + parts[1]) if len(parts) > 1 else "")
+    if url_lines and "প্রথমে অ্যাপটা" not in reply:
+        reply = reply.rstrip() + "\n" + "\n".join(url_lines)
     reply = re.sub(r",\s*([?!।])", r"\1", reply)
     reply = re.sub(r"\s+([?!।])", r"\1", reply)
+    reply = re.sub(r"।+", "।", reply)
     reply = re.sub(r"^[\s,।!]+", "", reply)
     title = "ম্যাম" if any(h in (name or "").lower() for h in FEMALE_HINTS) else "স্যার"
     return f"হ্যালো {title}, " + reply
 
 
+
+_PROTECTED_INTENTS = {
+    "human_handoff", "kaj_reseller", "registration_help",
+    "download_help", "moderator", "salary", "reference", "team",
+    "money", "marketing", "app_help", "emergency", "who_are_you",
+    "thanks", "smalltalk", "greeting", "dashboard_help",
+    "orders_tracking", "cart_checkout", "balance_income",
+    "courses_help", "campaign_video", "notifications_help",
+    "profile_account", "create_website", "home_shop",
+    "product_page", "support_help", "withdraw",
+}
+_PROTECTED_TEXT = (
+    "অনুমোদন", "ভেরিফাই", "approve", "office", "অফিস", "moderator",
+    "মডারেটর", "customer", "কাস্টমার", "তথ্য", "pai nai", "পাই নাই",
+    "malik", "মালিক কে", "founder", "assalamu", "salam", "সালাম",
+    "order kivabe", "অর্ডার কিভাবে", "order korte", "অর্ডার করতে",
+)
+
+
+def find_product_reply(text, has_image=False, image_bytes=None, image_mime=None):
+    """Exact live product reply, safe fallback, or None.
+
+    None = not a product query; normal AI/FAQ flow continues.
+    A product is claimed only on an exact live catalog match.
+    """
+    low = (text or "").lower()
+    if any(word in low for word in _PROTECTED_TEXT):
+        return None
+    if detect_intent(text, has_image=has_image) in _PROTECTED_INTENTS:
+        return None
+    if has_image:
+        query = extract_product_query_from_image(
+            image_bytes=image_bytes, image_mime=image_mime, caption=text)
+        for candidate in (query, text):
+            if candidate:
+                product = search_live_product(candidate)
+                if product:
+                    return format_product_reply(product)
+        return PRODUCT_FALLBACK
+    if not is_likely_product_query(text):
+        return None
+    product = search_live_product(text)
+    if product:
+        return format_product_reply(product)
+    cues = ("dam", "price", "kinbo", "kinte", "nite chai", "nibo",
+            "product", "দাম", "কিনব", "কিনতে", "নিতে চাই", "প্রোডাক্ট", "পণ্য")
+    if any(cue in low for cue in cues):
+        return PRODUCT_FALLBACK
+    return None
+
+
 def build_reply(text, has_image=False, image_bytes=None, image_mime=None):
+    product_reply = find_product_reply(
+        text, has_image=has_image, image_bytes=image_bytes,
+        image_mime=image_mime)
+    if product_reply:
+        return product_reply
     intent = detect_intent(text, has_image=has_image)
     if intent != "human_handoff":
         reply, provider = get_ai_reply(text, image_bytes=image_bytes,
