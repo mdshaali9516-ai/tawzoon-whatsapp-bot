@@ -1560,6 +1560,60 @@ check("A-Z correction salvage sorry kept, picture dropped",
       "দুঃখিত" in _r and "ছবি" not in _r,_r)
 bot.get_ai_reply=_mock_ai_understand
 
+# --- last defects: madam semantics / balance লিংকে। /
+# reference-income stall ---
+check("last madam wrong semantics rejected",
+      ai._validate_reason("ঠিক আছে ম্যাম, আপনাকে আর কখনো বলা হবে না।",
+          "na amake madam bolen","")=="title-correction-semantics","")
+_r=ai._salvage_reply("ঠিক আছে ম্যাম, আপনাকে আর কখনো বলা হবে না।",
+    "na amake madam bolen","")
+check("last madam semantics salvage clean ack only",
+      _r.startswith("ঠিক আছে, এখন থেকে ম্যাম বলেই ডাকব।")
+      and "কখনো" not in _r and "স্যার" not in _r,_r)
+bot.get_ai_reply=lambda *a,**k:(
+    "ঠিক আছে ম্যাম, আপনাকে আর কখনো বলা হবে না।","mock")
+_r=bot.build_reply("na amake madam bolen",context="")
+check("last madam semantics guard clean ack only",
+      "ম্যাম বলেই ডাকব" in _r and "কখনো" not in _r,_r)
+check("last balance লিংকে। truncated rejected",
+      ai._validate_reason("ব্যালেন্স দেখতে এই লিংকে ।",
+          "amar balance koto ache","")=="incomplete-sentence"
+      and ai._salvage_reply("ব্যালেন্স দেখতে এই লিংকে ।",
+          "amar balance koto ache","")=="","")
+_r=ai._salvage_reply("ব্যালেন্স ড্যাশবোর্ডে দেখতে পারবেন। এই লিংকে ।",
+    "amar balance koto ache","")
+check("last balance salvage complete kept, fragment dropped",
+      _r=="ব্যালেন্স ড্যাশবোর্ডে দেখতে পারবেন।",_r)
+bot.get_ai_reply=lambda *a,**k:("ব্যালেন্স দেখতে এই লিংকে ।","mock")
+_r=bot.build_reply("amar balance koto ache",context="")
+check("last balance guard direct answer + dashboard link",
+      "ব্যালেন্স দেখতে পারবেন" in _r and "লিংকে ।" not in _r
+      and "tawzoon.ai.studio/dashboard" in _r,_r)
+bot.get_ai_reply=lambda *a,**k:(None,None)
+_r=bot.build_reply("amar balance koto ache",context="")
+check("last AI down balance direct no stall + dashboard",
+      "ব্যালেন্স দেখতে পারবেন" in _r and "চেক করে" not in _r
+      and "tawzoon.ai.studio/dashboard" in _r,_r)
+_r=bot.build_reply("reference income kivabe pabo",context="")
+check("last AI down reference income direct, never stall",
+      "রেফারেল লিংক" in _r and "টিমে" in _r and "কমিশন" in _r
+      and "ড্যাশবোর্ডের রেফারেল" in _r
+      and "tawzoon.ai.studio/dashboard" in _r
+      and "চেক করে" not in _r and "জানাচ্ছি" not in _r,_r)
+bot.get_ai_reply=lambda *a,**k:("একটু চেক করে জানাচ্ছি।","mock")
+_r=bot.build_reply("reference income kivabe pabo",context="")
+check("last reference stall guard direct answer",
+      "রেফারেল লিংক" in _r and "কমিশন" in _r
+      and "tawzoon.ai.studio/dashboard" in _r
+      and "জানাচ্ছি" not in _r,_r)
+bot.get_ai_reply=lambda *a,**k:(None,None)
+_r=bot.build_reply("referral income kivabe pabo",context="")
+check("last AI down referral income direct + dashboard",
+      "রেফারেল লিংক" in _r and "কমিশন" in _r
+      and "tawzoon.ai.studio/dashboard" in _r
+      and "জানাচ্ছি" not in _r,_r)
+bot.get_ai_reply=_mock_ai_understand
+
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

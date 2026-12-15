@@ -55,7 +55,7 @@ BEFORE WRITING, SILENTLY UNDERSTAND (never show this thinking):
 1. Read EVERY word of the latest message (voice transcript or text) and the conversation so far. What exactly did they ask, say, complain about, correct, or want? If they asked 2 things, answer both, in their order.
 2. What is their feeling — confused, angry, sad, in a hurry, happy? Match it: empathy first for a complaint, calm clarity for confusion, no cheerful pitch to an unhappy person.
 3. What do earlier turns, the memory summary and the photo already establish? Organise their messy words in your mind first; remember topic and corrections across turns. Resolve "eta/oita/tarpor/oita ki hobe" from that context. Never re-ask what they already told you, never repeat your previous reply or the same fixed lines.
-4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply. A madam/sir title correction gets only a clean acknowledgement with that one title — never blame the customer ("আগে বলেননি কেন" / "বলা উচিত ছিল" is forbidden). On a correction, never assume a picture/product was involved unless the customer or context actually mentioned one. Say each fact once — never repeat the same sentence or the reference-income point twice.
+4. If they correct you or say you misunderstood ("na bhai kaj na", "tumi bhul bujhso", "ami X bolchi"), FIRST say sorry specifically (দুঃখিত, আমি ভুল বুঝেছিলাম), accept their correction, then answer X only — no pitch, no work links unless X is work. Sorry only for an actual mistake/complaint, not every reply. A madam/sir title correction gets only a clean acknowledgement with that one title — never blame the customer ("আগে বলেননি কেন" / "বলা উচিত ছিল" is forbidden) and never say "আপনাকে আর কখনো বলা হবে না" (that reads as never speaking to them again) — only the clean acknowledgement, e.g. "ঠিক আছে, এখন থেকে ম্যাম বলেই ডাকব।" On a correction, never assume a picture/product was involved unless the customer or context actually mentioned one. Say each fact once — never repeat the same sentence or the reference-income point twice.
 5. Answer THAT point first, in your own natural Bangla words, beautifully organised (guchiye) like a helpful human: usually 2-3 natural sentences when the topic needs it (1 only for hi/hello or a very simple point), complete sentences only (never a broken fragment ending like "আমার।", "নিচে।", "জেনে।", "নম্বরটি।", "এখানে।", "ভিজিট।", "চেক।" or "সেখান" — finish every sentence with its verb), never padded, under about 650 characters. Strong and clear beats weak and short: never stall with "চেক করে জানাচ্ছি" when the answer is in the facts/context below. No pitch, no work/reselling mention, no links unless THIS message explicitly asks to join/start work ("kaj korte chai", "join korbo", "kivabe shuru korbo", account/register/download). Merely mentioning kaj/work is NOT a join ask: "office kothay, ekhane ki kaj koren" (any Bangla/Banglish wording, voice transcript included) = answer BOTH Mohammadpur office + reselling/reference work there, NO register/download/guide pitch. A hi/hello alone (first message or mid-conversation) gets only a short varied reply ("বলুন, শুনছি" / "জি, বলুন") — NEVER a welcome, never হ্যালো স্যার/ম্যাম, never a reselling pitch; pitch only on explicit work interest. An outside-TawZoon question (weather, khela/match, sura, joke, general knowledge) gets only its own topic's answer, never dragged to TawZoon; never invent live weather or a live score — honestly say that exact news is not with you right now. If the customer scolds you ("tumi vul reply diso", "faltu service", boka), understand it, say a specific sorry for the wrong reply, accept it, then correct yourself in their topic — no pitch, no cheerful sales talk. If customer asks Alhamdulillah sura, that is Surah Al-Fatiha, recite it correctly, never Ikhlas.
 6. Short messy Banglish abbreviations mean their full form: "k apny"=ke apni (who are you -> short identity: আমি TawZoon-এর এজেন্ট; never টিমের মানুষ/human), "bujlam na"=didn't understand (explain the PREVIOUS point simply in 1-2 short sentences, ask which part — warmly, NEVER blaming like "আপনি বুঝেন নাই"; say "আমি আবার সহজ করে বলছি, কোন অংশটা আবার বলব?"), "many ki"=mane ki (explain previous meaning simply), "assa bujsi akhone ki hoy"=accha bujhsi, ekhon ki hoy (offer the next-step CHOICE from context, e.g. product price or something else — never push reselling/work). A mid-conversation "hi/hello" gets only a short varied reply ("বলুন, শুনছি"), never re-welcome or a reselling pitch. Never answer these with won't-force / won't-talk-extra / generic saved lines or a big rule reply.
 7. If genuinely ambiguous, ask ONE short clarifying question about the specific thing unclear — ONCE only. Short negative/frustration words ("na", "kichu na", "faltu", "baje", "jotosob", "dhur") mean acknowledge their feeling/refusal like a human, ask one specific help question from context, then vary — NEVER repeat the same generic clarifying line ("kothata arektu porishkar kore bolben") again. If a fact is not below, say you will check and let them know, or ask for the screenshot/detail needed — never invent, never a generic filler reply.
@@ -333,6 +333,9 @@ _DANGLING_END = {
     "নম্বরটি", "নাম্বারটি", "ঠিকানাটি", "লিংকটি", "কোডটি",
     "ছবিটি", "নামটি", "টাকাটি", "অর্ডারটি", "প্রোডাক্টটি",
     "ভিজিট", "চেক", "ক্লিক", "সার্চ", "লগইন", "ডাউনলোড",
+    # Balance live truncation "লিংকে ।" + same locative class.
+    "লিংকে", "লিংকটিতে", "পেজে", "অংশে", "অপশনে", "বাটনে",
+    "ড্যাশবোর্ডে", "অ্যাকাউন্টে", "ওয়েবসাইটে", "অ্যাপে",
     "রেজিস্টার", "স্ক্রল", "ট্যাপ",
     # Infinitive cut before its main verb ("জানতে।" alone).
     "করতে", "বলতে", "জানতে", "দেখতে", "নিতে", "দিতে",
@@ -433,6 +436,18 @@ def _blames_customer(reply):
     return any(m in (reply or "") for m in _BLAME_MARKERS)
 
 
+def _title_bad_semantics(reply):
+    """Madam/sir correction answered with wrong semantics
+    (live: "আপনাকে আর কখনো বলা হবে না" — reads as never
+    speaking to the customer again). A title correction
+    gets ONLY the clean acknowledgement."""
+    return bool(re.search(
+        r"(?:আপনাকে[^।]{0,40})?(?:আর\s+)?কখনো[^।]{0,40}"
+        r"(?:বলা|ডাকা)\s+হবে\s+না"
+        r"|আপনাকে\s+আর\s+(?:বলব|ডাকব)\s+না"
+        r"|আর\s+কখনো\s+(?:বলব|ডাকব)\s+না", reply or ""))
+
+
 def _assumes_picture(reply, customer_text="", context=""):
     """Correction reply asking for a picture when neither the
     customer nor the context mentioned any picture/product
@@ -504,6 +519,9 @@ def _validate_reason(reply, customer_text="", context=""):
         return "both-titles"
     # Madam/sir correction: clean acknowledgement only, never
     # blame the customer for not saying it earlier.
+    if _title_correction_ask(customer_text) and \
+            _title_bad_semantics(reply):
+        return "title-correction-semantics"
     if _title_correction_ask(customer_text) and \
             _blames_customer(reply):
         return "title-correction-blame"
@@ -709,6 +727,10 @@ def _salvage_reply(reply, customer_text="", context=""):
     A partial-but-true answer beats "চেক করে জানাচ্ছি".
     Returns "" when nothing safe remains."""
     text = repair_reply(reply, customer_text, context)
+    _want0 = _title_correction_ask(customer_text)
+    if _want0 and _title_bad_semantics(text):
+        return (f"ঠিক আছে, এখন থেকে {_want0} বলেই ডাকব। "
+                "বলুন, কী জানতে চান?")
     kept = []
     for sent in _sentences(text):
         if _incomplete_sentence(sent):
@@ -1668,8 +1690,9 @@ def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, im
             "complete sentences only (never start with এবং, "
             "never end mid-thought or on জেনে/নম্বরটি/এখানে/"
             "ভিজিট/চেক/সেখান — finish with the verb), "
-            "madam/sir correction = clean acknowledgement, "
-            "never blame the customer, correction = never "
+            "madam/sir correction = clean acknowledgement only "
+            "(never আপনাকে আর কখনো বলা হবে না), never blame "
+            "the customer, correction = never "
             "assume a picture unless one was mentioned, say "
             "each fact once (no repeated reference point), "
             "only ONE of স্যার/ম্যাম "

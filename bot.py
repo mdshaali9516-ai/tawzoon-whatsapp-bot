@@ -1013,7 +1013,8 @@ _INTENT_LINKS = {
     "withdraw": [_DASH], "courses_help": [_DASH],
     "campaign_video": [_DASH], "notifications_help": [_DASH],
     "profile_account": [_DASH], "create_website": [_DASH],
-    "referral_help": [_DASH], "income_history": [_DASH],
+    "referral_help": [_DASH], "reference": [_DASH],
+    "income_history": [_DASH],
     "support_help": [_DASH], "orders_tracking": [_ORDERS],
     "cart_checkout": [_CART], "login_help": [_LOGIN],
     "products_list": [_SITE], "all_products": [_SITE],
@@ -1137,6 +1138,26 @@ def _office_work_text(text):
             "রিসেল", "kajer", "কাজের"))
 
 
+_REFERENCE_INCOME_REPLY = (
+    "আপনার রেফারেল লিংক দিয়ে কেউ যোগ দিয়ে টিমে কাজ করলে, "
+    "টিমের বিক্রি থেকে কমিশন আপনার অ্যাকাউন্টে যোগ হবে। "
+    "ড্যাশবোর্ডের রেফারেল অংশে আপনার কোড, শেয়ার লিংক আর "
+    "রেফারেল ইনকাম দেখতে পারবেন।")
+_BALANCE_REPLY = (
+    "ড্যাশবোর্ডে ঢুকলেই আপনার ব্যালেন্স দেখতে পারবেন। "
+    "ওখানে মোট কমিশন, মোট উত্তোলন আর পেন্ডিং উত্তোলনও "
+    "দেখা যাবে।")
+
+
+def _reference_income_ask(text, intent=""):
+    low = (text or "").lower()
+    return intent in ("reference", "referral_help") or any(
+        m in low for m in ("reference income", "referral income",
+                           "রেফারেন্স ইনকাম", "রেফারেল ইনকাম",
+                           "reference theke income",
+                           "referral theke income"))
+
+
 def _guard_reply(text, reply, context=""):
     """Last guard before sending: an office+work answer that
     omits the work (or is only a generic sorry, live voice
@@ -1152,12 +1173,32 @@ def _guard_reply(text, reply, context=""):
                 " এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।"
         return intent_reply("office_help")
     _want = _title_correction(text)
-    if _want and any(m in reply for m in (
+    if _want and (any(m in reply for m in (
             "আগে বলেননি", "আগে বলেন নাই", "বলেননি কেন",
             "বলেন নাই কেন", "বলা উচিত ছিল", "আপনার ভুল",
-            "আপনি ভুল বলেছেন", "জানাননি কেন")):
+            "আপনি ভুল বলেছেন", "জানাননি কেন"))
+            or re.search(r"(?:আপনাকে[^।]{0,40})?(?:আর\s+)?কখনো"
+                         r"[^।]{0,40}(?:বলা|ডাকা)\s+হবে\s+না"
+                         r"|আপনাকে\s+আর\s+(?:বলব|ডাকব)\s+না",
+                         reply or "")):
+        # Wrong semantics ("আপনাকে আর কখনো বলা হবে না") or
+        # blame: clean acknowledgement only.
         return (f"ঠিক আছে, এখন থেকে {_want} বলেই ডাকব। "
                 "বলুন, কী জানতে চান?")
+    if _reference_income_ask(text, detect_intent(text)) and (
+            any(m in reply for m in (
+                "চেক করে জানাচ্ছি", "দেখে বলছি", "দেখে জানাচ্ছি",
+                "জেনে জানাচ্ছি", "জেনে বলছি", "অপেক্ষা করুন",
+                "পরে জানাচ্ছি", "পরে জানাব"))
+            or not any(w in reply for w in (
+                "রেফারেল", "রেফারেন্স", "কমিশন", "টিম"))):
+        # Known fact: direct answer, never a stall.
+        return _REFERENCE_INCOME_REPLY
+    if ("balance" in (text or "").lower()
+            or "ব্যালেন্স" in (text or "")) and re.search(
+            r"(?:লিংকে|ড্যাশবোর্ডে|অংশে|পেজে)\s*।\s*$",
+            reply or ""):
+        return _BALANCE_REPLY
     return reply
 
 _AI_DOWN = ("একটু চেক করে জানাচ্ছি।",
@@ -1187,6 +1228,11 @@ def _known_topic_fallback(text, intent, context=""):
     if _want:
         return (f"ঠিক আছে, এখন থেকে {_want} বলেই ডাকব। "
                 "বলুন, কী জানতে চান?")
+    if _reference_income_ask(text, intent):
+        return _REFERENCE_INCOME_REPLY
+    if intent == "balance_income" or "balance" in low \
+            or "ব্যালেন্স" in (text or ""):
+        return _BALANCE_REPLY
     if "hoodie" in low or "হুডি" in (text or ""):
         return ("হুডির দাম ডিজাইন অনুযায়ী আলাদা হয়, তাই কোন "
                 "হুডিটা নিতে চান সেটার ছবি, নাম বা কোডটা "
