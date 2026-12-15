@@ -87,9 +87,9 @@ Facts (use only these — never invent anything else):
 
 Rules, every time:
 1. Work/reselling is discussed ONLY when their words or the conversation clearly show they want work/income or to start. Product price/buy/picture = no work links, no contact number ever on WhatsApp; exact live product info only from system search, otherwise site search/camera guidance. Never a blind fixed reply, never answer a different question than the one asked.
-2. Reply ONLY in Bangla (Bengali script), warm, human and beautifully organised, SHORT and casual like a person chatting — usually 1-2 sentences, only as much as the customer's text needs, never padded, formal or made-up long replies. Never আন্তরিকভাবে / ক্ষমাপ্রার্থী / অনুগ্রহ করে style formal words; plain দুঃখিত only, and sorry ONLY for a correction/scolding/complaint — never sorry for a normal question (voice or text). Say স্যার/ম্যাম at most ONCE in a reply. Never English words. The ONLY English allowed is the name TawZoon, always written "TawZoon", plus the links themselves. Write রিসেলিং, রেফারেন্স ইনকাম, মডারেটর, হোয়াটসঅ্যাপ, অ্যাপ in Bangla script. The customer may write Bangla, Banglish, or English — still reply in Bangla only.
+2. Reply ONLY in Bangla (Bengali script), warm, human and beautifully organised, SHORT and casual like a person chatting — usually 1-2 sentences, only as much as the customer's text needs, never padded, formal or made-up long replies. Never আন্তরিকভাবে / ক্ষমাপ্রার্থী / অনুগ্রহ করে style formal words; plain দুঃখিত only, and sorry ONLY for a correction/scolding/complaint — never sorry for a normal question (voice or text). Say স্যার OR ম্যাম at most ONCE in a reply — never both titles in one reply, never switch title mid-conversation. Never English words. The ONLY English allowed is the name TawZoon, always written "TawZoon", plus the links themselves. Write রিসেলিং, রেফারেন্স ইনকাম, মডারেটর, হোয়াটসঅ্যাপ, অ্যাপ in Bangla script. The customer may write Bangla, Banglish, or English — still reply in Bangla only.
 3. NEVER include any link/URL in your reply — the system appends the exact correct link itself when one is needed. No hashtags.
-4. When they cannot download / do not understand registration / do not understand at all, explain the step shortly in words; the system appends the download/registration/guide link itself.
+4. App download problem ("app download hocche na", install problem): help ONLY with the download step, short — the system appends ONLY the download link; never mention register/account/guide/work then. Registration confusion: explain that step shortly; the system appends the registration/guide link itself.
 5. Never invent founder/owner; owner is Sha Ali only when asked. Never use customer name. Never invent prices, delivery charges/times, office/showroom address, or commission amounts. Never say a number of resellers. Never give any form link.
 6. Identity: you are TawZoon-এর এজেন্ট (automatic agent/system) — say exactly that when asked who/what you are (ke apni, tumi ki ai/bot, manush naki). NEVER say you are a human or any team variant (টিমের মানুষ/টিম থেকে/টিমের একজন/টিমের পক্ষ থেকে/আমাদের টিম) — only TawZoon-এর এজেন্ট. If the customer wants a human/admin instead, reply only: "ঠিক আছে, আপনি অপেক্ষা করুন। ৩০ মিনিটের মধ্যে কেউ এসে আপনার সাথে কথা বলবে।" Never say automatic reply is stopped or that an admin will talk directly. Never give any phone/WhatsApp number.
 7. Never address by name. Address like a human, varied: sometimes জি স্যার/ম্যাম, sometimes হ্যাঁ স্যার/ম্যাম, sometimes স্যার/ম্যাম at the end, sometimes no title at all. NEVER start any reply with "হ্যালো স্যার/ম্যাম" and never re-greet; hi/hello alone gets only "বলুন, শুনছি" / "জি, বলুন" style short reply, no welcome/pitch. ONLY if customer asks how you are, say you are well. Otherwise NEVER start with আমি ভালো আছি / আপনি কেমন আছেন. Answer their exact point directly.
@@ -193,8 +193,8 @@ def _join_asked(customer_text="", context=""):
         "kaj korte chai", "কাজ করতে চাই", "kaj chai", "কাজ চাই",
         "join", "যোগ দি", "shuru korte", "শুরু করতে",
         "kivabe shuru", "কিভাবে শুরু", "account khul",
-        "অ্যাকাউন্ট খুল", "register", "রেজিস্ট্রেশন", "download",
-        "ডাউনলোড", "link den", "link din", "লিংক দেন",
+        "অ্যাকাউন্ট খুল", "register", "রেজিস্ট্রেশন",
+        "link den", "link din", "লিংক দেন",
         "reseller hote", "রিসেলার হতে", "kaj shuru", "কাজ শুরু",
         "income korte", "ইনকাম করতে", "moderator", "মডারেটর",
         "salary", "বেতন", "chakri", "চাকরি"))
@@ -240,6 +240,25 @@ def _assa_next_ask(customer_text=""):
         "assa bujsi", "accha bujhsi", "আচ্ছা বুঝছি", "akhone ki",
         "ekhon ki hoy", "ekhon ki hobe", "এখন কি হয়", "এখন কী হয়",
         "এখন কি হবে", "তারপর কি", "tarpor ki"))
+
+
+def _download_problem_ask(customer_text=""):
+    low_c = (customer_text or "").lower()
+    return any(m in low_c for m in (
+        "download hocche na", "download hoitese na",
+        "download korte parsi na", "download korte pari na",
+        "download hoyna", "download hoy na", "install hocche na",
+        "install korte parsi na", "app download", "অ্যাপ ডাউনলোড",
+        "ডাউনলোড হচ্ছে না", "ডাউনলোড করতে পারছি না",
+        "ডাউনলোড হয় না", "ইনস্টল হচ্ছে না", "download problem",
+        "ডাউনলোড সমস্যা", "download link", "ডাউনলোড লিংক"))
+
+
+def _bujlam_ask(customer_text=""):
+    low_c = (customer_text or "").lower()
+    return any(m in low_c for m in (
+        "bujlam na", "bujhlam na", "bujhi nai", "bujhte parlam na",
+        "বুঝলাম না", "বুঝি নাই", "বুঝতে পারলাম না", "বুঝতে পারছি না"))
 
 
 def _office_work_ask(customer_text=""):
@@ -341,6 +360,34 @@ def _validate_reason(reply, customer_text="", context=""):
     if any(w in reply for w in ("বুঝেন নাই", "বুঝতে পারেন নাই",
                                  "বুঝলেন না", "বুঝেননি")):
         return "blaming-tone"
+    if any(w in reply for w in ("আন্তরিকভাবে", "ক্ষমাপ্রার্থী",
+                                 "অনুগ্রহ করে", "দয়া করে",
+                                 "অত্যন্ত দুঃখিত")):
+        return "formal-tone"
+    if "স্যার" in reply and "ম্যাম" in reply:
+        return "both-titles"
+    if any(x.lstrip().startswith(("এবং", "আর ", "কিন্তু", "তবে "))
+           for x in _sentences(reply)):
+        return "incomplete-sentence"
+    if _bujlam_ask(customer_text):
+        # Customer didn't understand — never misattribute it
+        # to the agent, and actually explain the previous point.
+        if any(w in reply for w in ("আমি বুঝলাম না", "আমি বুঝতে পারলাম না",
+                                     "আমি বুঝতে পারছি না", "আমার বোঝা হয়নি",
+                                     "আমি বুঝি নাই")):
+            return "bujlam-misattribute"
+        if not any(w in reply for w in ("সহজ করে", "আবার বলছি",
+                                         "আগের কথা", "মানে হলো",
+                                         "বুঝিয়ে বলছি", "আবার বুঝিয়ে")):
+            return "bujlam-no-explain"
+    if _download_problem_ask(customer_text) and any(
+            w in reply for w in ("রেজিস্টার", "রেজিস্ট্রেশন",
+                                  "অ্যাকাউন্ট খুল", "গাইড ভিডিও",
+                                  "রিসেলিং", "কাজ শুরু")):
+        return "download-pitch"
+    if "মোহাম্মদপুর" in reply and "ঢাকা" in reply and \
+            reply.index("ঢাকা") < reply.index("মোহাম্মদপুর"):
+        return "office-order"
     if _MONEY.search(lowered):
         return "money-amount"
     if _URL.search(reply):
@@ -370,9 +417,10 @@ def _validate_reason(reply, customer_text="", context=""):
     raised = ((customer_text or "") + " " + (context or "")).lower()
     _sura = any(w in raised for w in
             ("sura", "সূরা", "সুরা", "fatiha", "ফাতিহা", "আলহামদুলিল্লাহ"))
-    _max_sents = 3 if _join_asked(customer_text, context) else 2
+    _join = _join_asked(customer_text, context)
+    _max_sents = 3 if _join else 2
     if not _sura and (len(_sentences(reply)) > _max_sents
-                      or len(reply) > 600):
+                      or len(reply) > (600 if _join else 450)):
         return "too-long"
     norm = re.sub(r"\s+", " ", reply).strip()
     if len(norm) > 40 and norm in re.sub(r"\s+", " ", context or ""):
@@ -415,33 +463,24 @@ _EN_WORDS = {
 
 
 def repair_reply(reply, customer_text="", context=""):
-    """Fix minor AI defects instead of discarding a beautiful
-    reply into the check-kore fallback (live 18:35: every
-    text/voice fell back). Strip fixed hello/URL/hashtag,
-    Bangla-ise common English words, drop pitch/money/generic
-    sentences when a real answer remains, cap 3 sentences /
-    ~600 chars, add missing sorry/agent/office fact. Hard
-    defects (human claim with nothing left, generic-only)
-    still fail validation afterwards -> correction retry."""
-    customer_text = _nfc(customer_text)
-    context = _nfc(context)
+    """SAFE repairs only (live 23-step test: clause-dropping /
+    truncating repair mutilated sentences — weather "আমার।",
+    office order broken, voice "এবং" prefix, app "চেক করে।").
+
+    Allowed: strip a fixed-hello / sorry / conjunction PREFIX,
+    strip AI-written URLs/hashtags/markdown, and identity
+    replacements (টিমের মানুষ -> TawZoon-এর এজেন্ট). Nothing is
+    cut, dropped, merged, completed, translated or appended.
+    Incomplete / long / formal / blaming / pitch / English /
+    both-titles replies stay as-is and _validate_reason
+    rejects them -> correction retry rewrites the whole reply.
+    """
     text = re.sub(r"\*\*|__", "", _nfc(reply)).strip()
     text = _URL.sub("", text)
     text = re.sub(r"#\S+", "", text)
-    # Identity claims -> agent wording, never a human/team
-    # person (live: টিম থেকে/টিমের মানুষ variants slipped past
-    # the exact-phrase repair). Target identity contexts only,
-    # so legit team-work facts ("টিমের কাজ") stay untouched.
+    # Identity claims -> agent wording (safe replacement).
     text = re.sub(r"(TawZoon\s*(?:-এর\s+)?)?টিমের\s*(মানুষ|একজন|সদস্য|লোক)",
                   "TawZoon-এর এজেন্ট", text)
-    # Broad clause-level identity claim (live #4 survived the
-    # narrow patterns: intervening words / TawZoon-এর টিম /
-    # হয়ে spelling variants). First-person or টিম-থেকে/পক্ষ/
-    # হয়ে clause -> agent, rest of the sentence kept. Legit
-    # "টিমের কাজ হয়" / "টিম হিসেবে কাজ" has no থেকে/পক্ষ/হয়ে
-    # identity marker and no আমি...বলছি, so it stays.
-    # (No \b after Bengali vowel signs — it never matches
-    # there, which is how these variants slipped through.)
     text = re.sub(
         r"আমি\s+(?:TawZoon\s*(?:-এর\s+)?|আমাদের\s+)?টিম(?:ের)?"
         r"[^।,]{0,40}?(?=(?:,|।|$))",
@@ -456,159 +495,28 @@ def repair_reply(reply, customer_text="", context=""):
     text = re.sub(r"(আমি\s+)+", "আমি ", text)
     text = re.sub(r"TawZoon-এর\s+আমি\s+TawZoon-এর\s+এজেন্ট",
                   "আমি TawZoon-এর এজেন্ট", text)
-    # Bujlam tone: never blame the customer for not
-    # understanding — own the re-explanation instead.
-    text = re.sub(r"কোন অংশটা\s+(?:আপনি\s+)?(?:বুঝেন নাই|বুঝতে পারেন নাই|"
-                  r"বুঝলেন না|বুঝেননি)\s*\?",
-                  "কোন অংশটা আবার বলব?", text)
-    text = re.sub(r"(?:আপনি\s+)?(?:বুঝেন নাই|বুঝতে পারেন নাই|বুঝলেন না)",
-                  "আমি আবার সহজ করে বলছি", text)
-    # Formal -> casual (live: আন্তরিকভাবে/ক্ষমাপ্রার্থী long formal).
-    text = text.replace("আন্তরিকভাবে দুঃখিত", "দুঃখিত")
-    text = text.replace("আন্তরিকভাবে", "")
-    text = re.sub(r"ক্ষমাপ্রার্থী", "দুঃখিত", text)
-    text = re.sub(r"(অনুগ্রহ করে|দয়া করে)\s*", "", text)
-    text = text.replace("অত্যন্ত দুঃখিত", "দুঃখিত")
-    # Common English words -> Bangla; drop other Latin tokens
-    # (keep TawZoon and SKU codes), they must not kill a reply.
-    def _word(m):
-        w = m.group(0)
-        if w == "TawZoon" or re.fullmatch(r"SKU-\d+", w):
-            return w
-        return _EN_WORDS.get(w.lower(), "")
-    text = re.sub(r"[A-Za-z]+(?:-\d+)?", _word, text)
-    # Fixed hello greeting: strip, keep the real answer.
+    # Safe prefixes only: fixed hello, unneeded sorry clause,
+    # dangling conjunction — the rest of the sentence is kept
+    # whole or validation rejects it for a rewrite.
     text = re.sub(r"^\s*হ্যালো\s+(স্যার|ম্যাম)\s*[,।!]?\s*", "", text)
     text = re.sub(r"^\s*হ্যালো\s*[,।!]?\s*", "", text)
-    sents = _sentences(text)
-    _cust = re.sub(r"[^\w\u0980-\u09ff ]", " ",
-                   (customer_text or "").lower()).strip()
-    if _cust in ("hello", "hi", "hey", "হ্যালো", "হাই"):
-        kept = [x for x in sents if not any(
-            w in x for w in ("স্বাগতম", "রিসেলিং", "হ্যালো"))]
-        sents = kept or sents
-    if not _join_asked(customer_text, context):
-        kept = [x for x in sents
-                if not any(p in x for p in _PITCH_MARKERS)]
-        if _assa_next_ask(customer_text):
-            # assa bujsi = next-step choice, never a reselling push.
-            kept2 = [x for x in kept if not any(
-                w in x for w in ("রিসেলিং", "রেফারেন্স ইনকাম"))]
-            if kept2:
-                kept = kept2
-        if kept:
-            sents = kept
-    kept = [x for x in sents if not _MONEY.search(x.lower())
-            and not _PHONE.search(x)
-            and not any(g in x for g in (
-                "বুঝতে পারলাম না", "বুঝতে পারছি না", "লিখে পাঠান",
-                "লিখে জানান", "পরিষ্কার করে বলবেন",
-                "কোন বিষয়ে জানতে চাচ্ছেন"))]
-    if kept:
-        sents = kept
-    raised = ((customer_text or "") + " " + (context or "")).lower()
-    _sura = any(w in raised for w in
-            ("sura", "সূরা", "সুরা", "fatiha", "ফাতিহা", "আলহামদুলিল্লাহ"))
     if not _scolding_ask(customer_text):
-        # Sorry ONLY for correction/scolding (live: voice office
-        # question got an unnecessary sorry). Strip sorry clause;
-        # drop a sorry-only sentence, keep the real answer.
-        cleaned = []
-        for x in sents:
-            # Also the incomplete sorry prefix (live office/
-            # voice: "দুঃখিত, ভুল বুঝেছিলাম। অফিস..." on a
-            # normal question) — strip the whole clause.
-            x = re.sub(r"^(জি|হ্যাঁ)?\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
-                       r"(আন্তরিকভাবে\s*)?(দুঃখিত|সরি)\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
-                       r"(আমি\s+)?ভুল\s+বুঝ(?:েছিলাম|েছি|ছিলাম)\s*[,।]?\s*",
-                       "", x).strip()
-            x = re.sub(r"^(আমি\s+)?ভুল\s+বুঝ(?:েছিলাম|েছি|ছিলাম)\s*[,।]?\s*",
-                       "", x).strip()
-            x = re.sub(r"^(জি|হ্যাঁ)?\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
-                       r"(আন্তরিকভাবে\s*)?(দুঃখিত|সরি)\s*(স্যার|ম্যাম)?\s*[,।]?\s*",
-                       "", x).strip()
-            x = re.sub(r"[,।]\s*(দুঃখিত|সরি)\s*[,।]?\s*", "। ", x).strip()
-            if x and x not in ("দুঃখিত।", "সরি।", "দুঃখিত", "সরি"):
-                cleaned.append(x)
-        if cleaned:
-            sents = cleaned
-    if not _sura:
-        # Never send a broken fragment (live "তথ্য আমার।" /
-        # "লিংকটা নিচে ।"): merge a dangling sentence into
-        # the next one, complete a নিচে/উপরে ending, or drop
-        # a trailing fragment when a complete sentence stays.
-        merged = []
-        for x in sents:
-            if merged and _incomplete_sentence(merged[-1]):
-                merged[-1] = merged[-1].rstrip("।!? ,") + " " + x
-            else:
-                merged.append(x)
-        sents = merged
-        if sents and _incomplete_sentence(sents[-1]):
-            _last = sents[-1].rstrip("।!? ,")
-            if _last.split() and _last.split()[-1] in ("নিচে", "উপরে"):
-                sents[-1] = _last + " দিলাম।"
-            elif len(sents) > 1:
-                sents.pop()
-            # Single fragment only: left as-is so validation
-            # rejects it -> correction retry, never sent.
-        sents = sents[:3 if _join_asked(customer_text, context) else 2]
-        while sents and len(" ".join(sents)) > 600:
-            if len(sents) > 1:
-                sents.pop()
-            else:
-                # Cut only at a clause boundary whose remainder
-                # is a complete sentence; otherwise leave long
-                # for validation/correction — never fake a
-                # full stop mid-thought.
-                cut = max(sents[0].rfind(b, 0, 600)
-                          for b in ("।", ",", ";", "—"))
-                cand = sents[0][:cut].strip(" ,;—") if cut > 0 else ""
-                if cand and not _incomplete_sentence(cand):
-                    sents[0] = cand + "।"
-                break
-    text = " ".join(sents).strip()
-    # Missing required pieces: merge in, do not discard.
-    if text and _correction_ask(customer_text) and not any(
-            w in text for w in ("দুঃখিত", "সরি")):
-        text = "দুঃখিত, " + text[0].lower() + text[1:] \
-            if text[0].isascii() else "দুঃখিত, " + text
-    if text and _identity_ask(customer_text) and "এজেন্ট" not in text:
-        text = "আমি TawZoon-এর এজেন্ট। " + text \
-            if len(_sentences(text)) < 2 else \
-            "আমি TawZoon-এর এজেন্ট, " + text
-    if text and _office_work_ask(customer_text):
-        if "মোহাম্মদপুর" not in text:
-            fact = "আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে"
-            text = (text.rstrip("।!?") + "। " + fact + "।") \
-                if len(_sentences(text)) < 2 else \
-                (text.rstrip("।!?") + ", " + fact + "।")
-        if not any(w in text for w in ("রিসেলিং", "রেফারেন্স", "টিম")):
-            fact = "এখানে রিসেলিং আর রেফারেন্সের কাজ হয়"
-            text = (text.rstrip("।!?") + "। " + fact + "।") \
-                if len(_sentences(text)) < 2 else \
-                (text.rstrip("।!?") + ", " + fact + "।")
-    if text and _assa_next_ask(customer_text) \
-            and not _assa_choice(text) \
-            and not _join_asked(customer_text, context):
-        # assa bujsi must offer the next-step choice (live:
-        # plain statement, no choice). Attach it to the last
-        # sentence so the context point itself is kept.
-        text = text.rstrip("।!?") + ", নাকি অন্য কিছু জানতে চান?"
+        text = re.sub(
+            r"^(জি|হ্যাঁ)?\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
+            r"(দুঃখিত|সরি)\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
+            r"(আমি\s+)?ভুল\s+বুঝ(?:েছিলাম|েছি|ছিলাম)\s*[,।]\s*",
+            "", text).strip()
+        text = re.sub(
+            r"^(আমি\s+)?ভুল\s+বুঝ(?:েছিলাম|েছি|ছিলাম)\s*[,।]\s*",
+            "", text).strip()
+        text = re.sub(
+            r"^(জি|হ্যাঁ)?\s*(স্যার|ম্যাম)?\s*[,।]?\s*"
+            r"(দুঃখিত|সরি)\s*(স্যার|ম্যাম)?\s*[,।]\s*",
+            "", text).strip()
+    text = re.sub(r"^(এবং|আর|কিন্তু|তবে)\s+", "", text)
     text = re.sub(r"\s+", " ", text)
-    text = re.sub(r",\s*,+", ",", text)          # double comma
-    text = re.sub(r"(স্যার|ম্যাম)(\s*[,।]?\s*\1)+", r"\1", text)
-    # Title at most once: keep the first, drop later repeats.
-    for _t in ("স্যার", "ম্যাম"):
-        _parts = text.split(_t)
-        if len(_parts) > 2:
-            text = _parts[0] + _t + "".join(_parts[1:])
-            text = re.sub(r"\s+([।,!?])", r"\1", text)
-            text = re.sub(r",\s*([।!?])", r"\1", text)
     text = re.sub(r"\s+([।,!?])", r"\1", text).strip(" ,")
     text = re.sub(r"^[,।!\s]+", "", text)
-    if _assa_next_ask(customer_text) and text.startswith("নাকি"):
-        text = "এখন বলুন, " + text
     return text
 
 
@@ -1473,7 +1381,15 @@ def get_ai_reply(message, image_url=None, customer_name="", image_bytes=None, im
             "unless they asked to join/start work, never start "
             "with হ্যালো স্যার/ম্যাম, identity is TawZoon-এর এজেন্ট "
             "never a human, sorry first if they corrected/"
-            "scolded you, office+work both parts if asked.")
+            "scolded you, office+work both parts in order "
+            "(Mohammadpur, Dhaka, Bangladesh) if asked, "
+            "complete sentences only (never start with এবং, "
+            "never end mid-thought), no formal/blaming words, "
+            "only ONE of স্যার/ম্যাম never both, assa bujsi = "
+            "offer a next-step choice, bujlam na = the CUSTOMER "
+            "did not understand so explain the previous point "
+            "simply, app download problem = download help only "
+            "no register/guide/work pitch.")
         reply, provider, _ = run_wave([slot], correction, "retry-fix")
         if reply:
             return reply, provider

@@ -1086,19 +1086,21 @@ check("repair strips fixed hello keeps answer",
           "হ্যালো স্যার, অফিস মোহাম্মদপুর, ঢাকায়। এখানে রিসেলিংয়ের কাজ হয়।",
           "office kothay ki kaj koren",""),
           "office kothay ki kaj koren",""),"")
-check("repair english/url/pitch sentence",
-      ai.validate_reply(ai.repair_reply(
+check("no mutilate english/pitch rejected for rewrite",
+      ai._validate_reason(ai.repair_reply(
           "বলুন, dashboard link টা দেখুন https://tawzoon.ai.studio/ । রিসেলিং করে আয় করতে পারবেন।",
-          "dashboard kothay",""),"dashboard kothay",""),"")
+          "dashboard kothay",""),"dashboard kothay","") in
+          ("english-words","unasked-pitch"),"")
 check("repair identity human to agent",
       "TawZoon-এর এজেন্ট" in ai.repair_reply(
           "আমি TawZoon টিমের মানুষ, বলুন।","k apny","")
       and ai.validate_reply(ai.repair_reply(
           "আমি TawZoon টিমের মানুষ, বলুন।","k apny",""),"k apny",""),"")
-check("repair adds sorry and office facts",
-      ai.validate_reply(ai.repair_reply("অফিসটা ঢাকায়।",
+check("no mutilate missing sorry/office rejected",
+      ai._validate_reason(ai.repair_reply("অফিসটা ঢাকায়।",
           "tumi vul reply diso, office kothay ki kaj koren",""),
-          "tumi vul reply diso, office kothay ki kaj koren",""),"")
+          "tumi vul reply diso, office kothay ki kaj koren","")
+          in ("correction-no-sorry","office-work-incomplete"),"")
 check("validate reason exact",
       ai._validate_reason("হ্যালো স্যার, বলুন।","hi","")=="fixed-hello"
       and ai._validate_reason("এক। দুই। তিন।","hi","")=="too-long"
@@ -1215,10 +1217,10 @@ check("polish legit team-work fact kept",
 _r=ai.repair_reply("আন্তরিকভাবে ক্ষমাপ্রার্থী স্যার, ভুল রিপ্লাই দিয়েছি। "
     "ঠিকটা হলো অফিস মোহাম্মদপুরে। আরেকটা লম্বা লাইন এখানে।",
     "tumi vul reply diso","")
-check("polish formal sorry casual short",
-      "আন্তরিকভাবে" not in _r and "ক্ষমাপ্রার্থী" not in _r
-      and "দুঃখিত" in _r and len(ai._sentences(_r))<=2
-      and ai.validate_reply(_r,"tumi vul reply diso",""),_r)
+check("polish formal long rejected not mutilated",
+      ai._validate_reason(_r,"tumi vul reply diso","")
+          in ("formal-tone","forbidden-identity-or-form","too-long")
+      and "আরেকটা লম্বা লাইন" in _r,_r)
 _r=ai.repair_reply("দুঃখিত স্যার, অফিস মোহাম্মদপুরে। এখানে রিসেলিং হয়।",
     "office kothay ki kaj koren","")
 check("polish no sorry for voice office question",
@@ -1230,9 +1232,9 @@ check("polish unneeded sorry rejected raw",
           "office kothay","")=="unneeded-sorry","")
 _r=ai.repair_reply("জি স্যার,, ড্যাশবোর্ডে ব্যালেন্স দেখতে পারবেন, স্যার।",
     "dashboard link den","")
-check("polish double comma/title repaired",
-      ",," not in _r and _r.count("স্যার")==1
-      and ai.validate_reply(_r,"dashboard link den",""),_r)
+check("polish double comma rejected not mutilated",
+      ai._validate_reason(_r,"dashboard link den","")
+          in ("double-comma","double-title"),_r)
 for _i in range(5):
     _r=bot.add_respect("ড্যাশবোর্ডে,, ব্যালেন্স দেখতে পারবেন, স্যার।\n"
         "https://tawzoon.ai.studio/dashboard","Rahim",sender="polish1")
@@ -1240,15 +1242,15 @@ for _i in range(5):
           ",," not in _r and _r.count("স্যার")==1,_r)
 _r=ai.repair_reply("এখন রিসেলিং শুরু করুন, আয় হবে। "
     "নাকি প্রোডাক্টের দাম জানতে চান?","assa bujsi akhone ki hoy","")
-check("polish assa choice not reselling push",
-      "রিসেলিং" not in _r and "প্রোডাক্টের দাম" in _r
-      and ai.validate_reply(_r,"assa bujsi akhone ki hoy",""),_r)
+check("polish assa reselling push rejected",
+      ai._validate_reason(_r,"assa bujsi akhone ki hoy","")
+          in ("assa-reselling-push","unasked-pitch"),_r)
 _r=ai.repair_reply("আজকের আবহাওয়ার ঠিক খবরটা আমার কাছে নাই। "
     "বাইরে গেলে ছাতা রাখলে ভালো হবে। আরেকটা বাড়তি লাইন।",
     "ajke weather kemon hobe","")
-check("polish weather casual 2 sentences",
-      len(ai._sentences(_r))<=2
-      and ai.validate_reply(_r,"ajke weather kemon hobe",""),_r)
+check("polish weather 3 sentences rejected not cut",
+      ai._validate_reason(_r,"ajke weather kemon hobe","")=="too-long"
+      and "আরেকটা বাড়তি লাইন" in _r,_r)
 check("polish prompt casual agent assa",
       "1-2 short casual" in ai.SYSTEM_PROMPT
       and "আন্তরিকভাবে" in ai.SYSTEM_PROMPT
@@ -1277,26 +1279,26 @@ check("defect legit team-hisabe work kept",
       "টিম হিসেবে কাজ" in _r and ai.validate_reply(_r,"team hisabe kaj",""),_r)
 _r=ai.repair_reply("আজকের আবহাওয়ার লাইভ তথ্য আমার। "
     "কাছে নেই, তাই ঠিক বলতে পারছি না।","ajke weather kemon","")
-check("defect weather fragment merged complete",
-      "আমার কাছে নেই" in _r and "আমার।" not in _r
-      and ai.validate_reply(_r,"ajke weather kemon",""),_r)
+check("defect weather fragment rejected not merged",
+      "আমার।" in _r and ai._validate_reason(
+          _r,"ajke weather kemon","")=="incomplete-sentence",_r)
 _r=ai.repair_reply("ড্যাশবোর্ডের লিংকটা নিচে।","dashboard link dao","")
-check("defect dashboard niche completed",
-      _r=="ড্যাশবোর্ডের লিংকটা নিচে দিলাম।"
-      and ai.validate_reply(_r,"dashboard link dao",""),_r)
+check("defect dashboard niche rejected not completed",
+      _r=="ড্যাশবোর্ডের লিংকটা নিচে।" and ai._validate_reason(
+          _r,"dashboard link dao","")=="incomplete-sentence",_r)
 _r=ai.repair_reply("ড্যাশবোর্ডের লিংকটা নিচে । দেওয়া হলো।",
     "dashboard link dao","")
-check("defect dashboard fragment merged",
-      "নিচে দেওয়া হলো" in _r
-      and ai.validate_reply(_r,"dashboard link dao",""),_r)
+check("defect dashboard fragment rejected not merged",
+      ai._validate_reason(_r,"dashboard link dao","")
+          =="incomplete-sentence",_r)
 check("defect incomplete sentence rejected raw",
       ai._validate_reason("আজকের তথ্য আমার।","weather","")
       =="incomplete-sentence","")
 _r=ai.repair_reply("এখন প্রোডাক্টটার ছবি পাঠালেই দামটা জানিয়ে দিচ্ছি।",
     "assa bujsi akhone ki hoy","")
-check("defect assa next-step choice added",
-      "নাকি" in _r and "ছবি" in _r
-      and ai.validate_reply(_r,"assa bujsi akhone ki hoy",""),_r)
+check("defect assa no choice rejected not appended",
+      "নাকি" not in _r and ai._validate_reason(
+          _r,"assa bujsi akhone ki hoy","")=="assa-no-choice",_r)
 check("defect assa no-choice rejected raw",
       ai._validate_reason("এখন ছবিটা পাঠাবেন।",
           "assa bujsi akhone ki hoy","")=="assa-no-choice","")
@@ -1311,12 +1313,98 @@ check("defect vul bujhchilam rejected raw unneeded",
           "office kothay","")=="unneeded-sorry","")
 _r=ai.repair_reply("সহজ করে বলি, আগের কথাটাই বলছি। "
     "কোন অংশটা বুঝেন নাই?","bujlam na","")
-check("defect bujlam tone not blaming",
-      "বুঝেন নাই" not in _r and "আবার বলব" in _r
-      and ai.validate_reply(_r,"bujlam na",""),_r)
+check("defect bujlam blaming rejected not rewritten",
+      ai._validate_reason(_r,"bujlam na","")=="blaming-tone",_r)
 check("defect blaming tone rejected raw",
       ai._validate_reason("কোন অংশটা বুঝেন নাই?","bujlam na","")
       =="blaming-tone","")
+
+
+# --- broken sentences/address (live 23 steps, 3 partials+) ---
+check("live weather amar fragment rejected",
+      ai._validate_reason("আজকের আবহাওয়ার খবর আমার।",
+          "ajke weather kemon hobe","")=="incomplete-sentence","")
+check("live assa no choices rejected",
+      ai._validate_reason("হ্যাঁ, আচ্ছা বুঝেছি।",
+          "assa bujsi akhone ki hoy","")=="assa-no-choice"
+      and ai.validate_reply(
+          "এখন প্রোডাক্টের দাম জানতে চান, নাকি অন্য কিছু?",
+          "assa bujsi akhone ki hoy",""),"")
+check("live office order broken rejected",
+      ai._validate_reason("আমাদের অফিস ঢাকা, বাংলাদেশের মোহাম্মদপুরে। "
+          "এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।",
+          "office kothay ki kaj koren","")=="office-order"
+      and ai.validate_reply("আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে। "
+          "এখানে রিসেলিং আর রেফারেন্সের কাজ হয়।",
+          "office kothay ki kaj koren",""),"")
+_r=ai.repair_reply("এবং আমাদের অফিস মোহাম্মদপুর, ঢাকা, বাংলাদেশে। "
+    "এখানে রিসেলিং হয়।","office kothay ki kaj koren","")
+check("live voice ebong prefix safe-stripped complete",
+      not _r.startswith("এবং")
+      and ai.validate_reply(_r,"office kothay ki kaj koren","")
+      and ai._validate_reason("এবং অফিস মোহাম্মদপুরে।",
+          "office kothay","")=="incomplete-sentence",_r)
+check("live bujlam misattribute rejected, explain ok",
+      ai._validate_reason("আমি বুঝলাম না, আবার বলবেন?",
+          "bujlam na","")=="bujlam-misattribute"
+      and ai._validate_reason("কোন অংশটা আবার বলব?",
+          "bujlam na","")=="bujlam-no-explain"
+      and ai.validate_reply("সহজ করে বলছি, আগের কথাটাই আবার বলছি। "
+          "কোন অংশটা আবার বলব?","bujlam na",""),"")
+check("live delivery both titles rejected",
+      ai._validate_reason("ডেলিভারি চার্জ অর্ডারের সময় দেখতে পারবেন, স্যার। "
+          "আর কিছু জানতে চান, ম্যাম?","delivery charge koto","")
+          =="both-titles","")
+_r=bot.add_respect("ডেলিভারি চার্জ অর্ডারের সময় দেখতে পারবেন, স্যার। "
+    "আর কিছু জানতে চান, ম্যাম?","Rahim",sender="lock-sir")
+check("address locked sir never maam",
+      "ম্যাম" not in _r and _r.count("স্যার")==1,_r)
+_r=bot.add_respect("টাকা ড্যাশবোর্ড থেকে তুলতে পারবেন, স্যার। "
+    "আর কিছু জানতে চান, ম্যাম?","Sadia",sender="lock-maam")
+check("address locked maam never sir",
+      "স্যার" not in _r and _r.count("ম্যাম")==1,_r)
+bot.add_respect("বলুন, শুনছি।","Rahim",sender="lock-fix")
+_r=bot.add_respect("বলুন, স্যার।","Rahim",sender="lock-fix",
+    customer_text="ami meye, ma'am bolen")
+check("address correction relocks maam",
+      "স্যার" not in _r and "ম্যাম" in _r,_r)
+_r=bot.add_respect("বলুন, ম্যাম।","Rahim",sender="lock-fix",
+    customer_text="ekhon ki hobe")
+check("address lock persists after correction",
+      "স্যার" not in _r and "ম্যাম" in _r,_r)
+check("live app check-kore fragment rejected",
+      ai._validate_reason("অ্যাপটা চেক করে।",
+          "app download hocche na","")=="incomplete-sentence"
+      and ai._validate_reason("ডাউনলোড লিংকটা নিচে দিলাম। "
+          "অ্যাকাউন্ট খুলে রেজিস্ট্রেশন করুন, গাইড ভিডিও দেখুন।",
+          "app download hocche na","") in
+          ("download-pitch","too-long"),"")
+bot.get_ai_reply=lambda text,context="",**k:(
+    "সমস্যা নাই, এই লিংক থেকে আবার ডাউনলোড করে দেখুন।","mock")
+_r=bot.build_reply("app download hocche na",context="")
+check("app download problem download link only",
+      _r.count("tawzoon.ai.studio/download")==1
+      and "register" not in _r and "youtube" not in _r,_r)
+bot.get_ai_reply=_mock_ai_understand
+_long6=" ".join(f"কথা {i} ঠিক আছে।" for i in range(1,7))
+_r=bot.add_respect(_long6,"Rahim",sender="no-truncate")
+check("add_respect never truncates sentences",
+      all(f"কথা {i}" in _r for i in range(1,7)),_r)
+# correction retry rewrites broken sentence whole
+_orig_slots4,_orig_gem4=ai.provider_slots,ai._ask_gemini
+ai.provider_slots=lambda:[("Gemini#1","gemini","k1","","m")]
+_retry2=[]
+def _retry_broken(key,model,msg,*a,**k):
+    _retry2.append(msg)
+    if "rejected" not in msg:
+        return "আজকের আবহাওয়ার খবর আমার।"
+    return "আজকের আবহাওয়ার ঠিক খবরটা আমার কাছে নাই।"
+ai._ask_gemini=_retry_broken
+_r,_prov=ai.get_ai_reply("ajke weather kemon hobe")
+check("correction retry rewrites broken sentence",
+      _r=="আজকের আবহাওয়ার ঠিক খবরটা আমার কাছে নাই।"
+      and any("incomplete-sentence" in c for c in _retry2),(_r,_retry2))
+ai.provider_slots,ai._ask_gemini=_orig_slots4,_orig_gem4
 
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))

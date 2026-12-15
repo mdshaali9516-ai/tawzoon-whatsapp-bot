@@ -634,6 +634,33 @@ FEMALE_HINTS = ("fatema", "ayesha", "rahima", "nasrin", "sharmin", "sumaiya",
 
 
 _ADDRESS_TURN = {}  # sender -> replies sent (address rotation)
+_TITLE_LOCK = {}  # sender -> "স্যার"/"ম্যাম" locked for the chat
+
+
+def _locked_title(name, sender=None, context="", customer_text=""):
+    """One title per sender, locked: profile hint first, a
+    customer correction (ami meye/apu/ma'am bolen, ami
+    chele/sir bolen) re-locks it. Never both স্যার+ম্যাম in
+    one reply (live delivery/taka replies had both)."""
+    said = ((customer_text or "") + " " + " ".join(
+        ln for ln in (context or "").splitlines()
+        if ln.startswith("customer:"))).lower()
+    if any(m in said for m in ("ami meye", "আমি মেয়ে", "apu bolen",
+            "আপু বলেন", "ma'am bolen", "mam bolen", "ম্যাম বলেন",
+            "madam bolen", "ami mohila", "আমি মহিলা")):
+        title = "ম্যাম"
+    elif any(m in said for m in ("ami chele", "আমি ছেলে", "sir bolen",
+            "স্যার বলেন", "bhaiya bolen", "ভাইয়া বলেন",
+            "ami purush", "আমি পুরুষ")):
+        title = "স্যার"
+    elif sender and sender in _TITLE_LOCK:
+        return _TITLE_LOCK[sender]
+    else:
+        title = "ম্যাম" if any(h in (name or "").lower()
+                               for h in FEMALE_HINTS) else "স্যার"
+    if sender:
+        _TITLE_LOCK[sender] = title
+    return title
 
 
 def _varied_address(reply, title, sender=None, context="",
@@ -652,6 +679,10 @@ def _varied_address(reply, title, sender=None, context="",
         _ADDRESS_TURN[sender] = turn + 1
     else:
         turn = 0
+    # Locked title only: the other title never goes out with
+    # it (live: স্যার+ম্যাম in one reply). Replace, then dedupe.
+    _other = "ম্যাম" if title == "স্যার" else "স্যার"
+    reply = reply.replace(_other, title)
     # Double comma / double title never goes out (live dashboard).
     reply = re.sub(r",\s*,+", ",", reply)
     reply = re.sub(rf"({title})(\s*[,।]?\s*\1)+", r"\1", reply)
@@ -710,7 +741,7 @@ def add_respect(reply, name, sender=None, context="",
         reply = re.sub(r"(?<!দুঃখিত )(?<!সরি )([\u0980-\u09FF]+\s+){1,2}(স্যার|ম্যাম)(?=[,।!])",
                        lambda m: m.group(0) if any(w in m.group(0) for w in
                            ("দুঃখিত","সরি","হ্যালো","ভুল")) else "", reply)
-    title = "ম্যাম" if any(h in (name or "").lower() for h in FEMALE_HINTS) else "স্যার"
+    title = _locked_title(name, sender, context, customer_text)
     if "কোন প্রোডাক্টটা" in reply or "?product=SKU-" in reply or "tawzoon.ai.studio/dashboard" in reply \
             or "tawzoon.ai.studio/orders" in reply \
             or "tawzoon.ai.studio/cart" in reply \
@@ -725,19 +756,9 @@ def add_respect(reply, name, sender=None, context="",
         reply = "\n".join(ln for ln in reply.splitlines()
                           if ln.strip() not in url_lines)
     parts = reply.split("\n\nপ্রথমে অ্যাপটা")
+    # Never truncate/drop sentences here (live mutilated
+    # replies): length is validation's job, before sending.
     body = parts[0].strip()
-    sents = re.split(r"(?<=[।!?])\s+", body)
-    # Never truncate away the sorry / correction / second
-    # answer / link explanation: keep up to 5 sentences
-    # (was 3 — combined answers lost their tail live).
-    kept = []
-    for _s in sents:
-        if len(kept) >= 5 and len(" ".join(kept)) > 400:
-            break
-        kept.append(_s)
-        if len(" ".join(kept)) > 900:
-            break
-    body = " ".join(kept).strip()
     reply = body + (("\n\nপ্রথমে অ্যাপটা" + parts[1]) if len(parts) > 1 else "")
     if url_lines and "প্রথমে অ্যাপটা" not in reply:
         reply = reply.rstrip() + "\n" + "\n".join(url_lines)
@@ -982,6 +1003,13 @@ def _with_links(reply, intent, text="", context=""):
     reply = re.sub(r"https?://\S+", "", reply)
     reply = re.sub(r"\n*প্রথমে অ্যাপ.*", "", reply, flags=re.S).strip()
     low = (text or "").lower()
+    if intent == "download_help" or any(m in low for m in (
+            "download hocche na", "download korte parsi na",
+            "install hocche na", "app download", "ডাউনলোড হচ্ছে না",
+            "ডাউনলোড করতে পারছি না", "অ্যাপ ডাউনলোড")):
+        # App download problem: ONLY the download link — no
+        # register/guide/work pitch (live: 3-link pitch).
+        return reply.rstrip() + "\n" + _DL
     if ("pai nai" in low or "পাই নাই" in (text or "")) and (
             any(w in low for w in ("link", "লিংক", "download", "register"))
             or any(w in (context or "").lower() for w in
@@ -1039,7 +1067,7 @@ _EXPLICIT_JOIN = ("kaj korte chai", "কাজ করতে চাই", "kaj cha
                   "যোগ দিব", "shuru korte", "শুরু করতে",
                   "kivabe shuru", "কিভাবে শুরু", "কীভাবে শুরু",
                   "account khul", "অ্যাকাউন্ট খুল", "register",
-                  "রেজিস্ট্রেশন", "download", "ডাউনলোড",
+                  "রেজিস্ট্রেশন",
                   "office e giye kaj", "অফিসে গিয়ে কাজ",
                   "office theke kaj", "অফিস থেকে কাজ",
                   "kaj shuru", "কাজ শুরু", "reseller hote",
