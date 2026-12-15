@@ -2,6 +2,10 @@
 import os, sys, time
 os.environ["VERIFY_TOKEN"] = "test-verify"
 os.environ["WHATSAPP_TOKEN"] = "test-token"
+# Pause env overrides are tested explicitly at the end; start
+# from the 600s defaults whatever the shell/Railway env says.
+os.environ.pop("HANDOFF_PAUSE_SECONDS", None)
+os.environ.pop("MANUAL_PAUSE_SECONDS", None)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bot
 bot.FOLLOWUP_WAIT_SECONDS=1
@@ -154,7 +158,7 @@ p = payload("hello", wa="8801700000011", name="Rahim")
 check("first ok", len(send(p)) == 1)
 check("duplicate ignored", len(send(p)) == 0)
 
-# owner echo pause 1 min, other chat unaffected, resume after expiry
+# team manual echo pause 10 min, other chat unaffected, resume after expiry
 echo = {"object": "whatsapp_business_account", "entry": [{"changes": [{
     "field": "smb_message_echoes", "value": {"message_echoes": [
         {"from": "8801337176925", "to": "8801700000012", "id": "wamid.echo1",
@@ -163,7 +167,7 @@ client.post("/webhook", json=echo)
 check("owner pause silent", len(send(payload("hello", wa="8801700000012", name="Rahim"))) == 0)
 check("other chat replies", len(send(payload("hello", wa="8801700000013", name="Rahim"))) == 1)
 bot.HUMAN_PAUSED["8801700000012"] = time.time() - 1
-check("resumes after 1 min", len(send(payload("hello", wa="8801700000012", name="Rahim"))) == 1)
+check("manual resumes after 10 min", len(send(payload("hello", wa="8801700000012", name="Rahim"))) == 1)
 
 # human handoff
 r = send(payload("manusher sathe kotha bolbo", wa="8801700000014", name="Rahim"))
@@ -940,7 +944,7 @@ check("no deterministic conversational templates in bot",
         "_outside_reply","_correction_reply","_category_price_reply",
         "_unidentified_product_ask","_normalize_messy")),"")
 
-# --- human handoff 30-min pause + agent identity (15 Dec 18:20) ---
+# --- human handoff wording 30 min, auto-resume 10 min ---
 bot.get_ai_reply=_mock_ai_understand
 _handoff_variants=[
  "bot er sathe kotha bolte chai na, human er sathe kotha bolbo",
@@ -952,14 +956,14 @@ _handoff_variants=[
 for _i,_txt in enumerate(_handoff_variants):
     _wa=f"88017000106{_i:02d}"
     _t0=time.time(); r=send(payload(_txt,wa=_wa,name="Rahim"))
-    check(f"handoff variant {_i} one short reply 30min",r and len(r)==1
+    check(f"handoff variant {_i} wording 30min resume 10min",r and len(r)==1
           and "আপনি অপেক্ষা করুন" in r[0][1]
           and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
           and "automatic reply বন্ধ" not in r[0][1]
           and "অ্যাডমিন সরাসরি" not in r[0][1]
           and "01337176925" not in r[0][1]
           and "টিমের মানুষ" not in r[0][1]
-          and 1790 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 1805,r)
+          and 590 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 605,r)
     check(f"handoff variant {_i} next silent",
           send(payload("hello",wa=_wa,name="Rahim"))==[])
 # pause blocks text/voice/picture; other sender unaffected; expiry resumes
@@ -972,7 +976,7 @@ check("handoff pause blocks picture",
       and (bot.RECENT_IMAGES.get(_wa) or {}).get("media_id")!="hp2")
 check("handoff other sender unaffected",
       len(send(payload("hello",wa="8801700010699",name="Rahim")))==1)
-bot.HUMAN_HANDOFF_PAUSED[_wa]=time.time()-1  # fake time: 30 min over
+bot.HUMAN_HANDOFF_PAUSED[_wa]=time.time()-1  # fake time: 10 min over
 check("handoff expiry resumes",
       len(send(payload("hello",wa=_wa,name="Rahim")))==1
       and _wa not in bot.HUMAN_HANDOFF_PAUSED)
@@ -985,9 +989,9 @@ check("handoff paused helper fake time",
 bot.transcribe_audio=lambda b,m:"bot er sathe kotha bolte chai na, admin er sathe kotha bolbo"
 _wa="8801700010610"; _t0=time.time()
 r=send(payload(mtype="audio",extra={"audio":{"id":"hp3"}},wa=_wa,name="Rahim"))
-check("voice handoff 30min",r and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
-      and 1790 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 1805,r)
-# single faltu / single faltu service: NO 30-min pause
+check("voice handoff wording 30min resume 10min",r and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
+      and 590 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 605,r)
+# single faltu / single faltu service: NO handoff pause
 for _i,_txt in enumerate(("faltu","faltu service")):
     _wa=f"880170001062{_i}"
     r=send(payload(_txt,wa=_wa,name="Rahim"))
@@ -1007,7 +1011,7 @@ r=send(payload("khub birokto, ar reply dio na",wa=_wa,name="Rahim"))
 check("strong annoyed + stop handoff",r
       and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
       and _wa in bot.HUMAN_HANDOFF_PAUSED,r)
-# owner manual 1-min pause separate: echo does not shorten handoff
+# team manual 10-min pause separate: echo does not shorten handoff
 _wa="8801700010631"; _exp=bot.HUMAN_HANDOFF_PAUSED[_wa]
 _echo={"object":"whatsapp_business_account","entry":[{"changes":[{
     "field":"smb_message_echoes","value":{"message_echoes":[
@@ -1016,7 +1020,7 @@ _echo={"object":"whatsapp_business_account","entry":[{"changes":[{
 client.post("/webhook",json=_echo)
 check("owner echo separate from handoff",
       bot.HUMAN_HANDOFF_PAUSED.get(_wa)==_exp
-      and 0 < bot.HUMAN_PAUSED.get(_wa,0)-time.time() <= 60
+      and 590 < bot.HUMAN_PAUSED.get(_wa,0)-time.time() <= 605
       and send(payload("hello",wa=_wa,name="Rahim"))==[])
 # identity validation: agent only, never human/team person
 check("ai identity human claim rejected",
@@ -1613,6 +1617,152 @@ check("last AI down referral income direct + dashboard",
       and "tawzoon.ai.studio/dashboard" in _r
       and "জানাচ্ছি" not in _r,_r)
 bot.get_ai_reply=_mock_ai_understand
+
+# --- delivery charge truncation: both amounts always ---
+_live_trunc=("ঢাকার ভিতরে ডেলিভারি চার্জ ৭০ টাকা, আর "
+             "ঢাকার বাইরে, ম্যাম।")
+check("delivery live truncation missing 120 rejected",
+      ai._validate_reason(_live_trunc,"delivery charge koto","")
+          =="delivery-charge-incomplete"
+      and ai._validate_reason("ঢাকার বাইরে, ম্যাম।",
+          "delivery charge koto","")
+          =="delivery-charge-incomplete","")
+check("delivery missing either amount rejected, both ok",
+      ai._validate_reason("ঢাকার ভিতরে ডেলিভারি চার্জ ৭০ টাকা।",
+          "delivery charge koto","")
+          =="delivery-charge-incomplete"
+      and ai._validate_reason("ঢাকার বাইরে ডেলিভারি চার্জ ১২০ টাকা।",
+          "delivery charge koto","")
+          =="delivery-charge-incomplete"
+      and ai._validate_reason("ডেলিভারি চার্জ অর্ডারের সময় দেখতে পারবেন।",
+          "delivery charge koto","")
+          =="delivery-charge-incomplete"
+      and ai.validate_reply(
+          "ঢাকার ভিতরে ডেলিভারি চার্জ ৭০ টাকা, আর ঢাকার বাইরে ১২০ টাকা।",
+          "delivery charge koto",""),"")
+_r=ai._salvage_reply(_live_trunc,"delivery charge koto","")
+check("delivery salvage incomplete -> direct 70/120 fact",
+      "৭০ টাকা" in _r and "১২০ টাকা" in _r
+      and "বাইরে, ম্যাম" not in _r,_r)
+bot.get_ai_reply=lambda *a,**k:(_live_trunc,"mock")
+_r=bot.build_reply("delivery charge koto",context="")
+check("delivery guard incomplete -> direct 70/120 fact",
+      "৭০ টাকা" in _r and "১২০ টাকা" in _r
+      and "বাইরে, ম্যাম" not in _r,_r)
+_r=bot.add_respect(_live_trunc,"Sadia",sender="delivery-trunc",
+    customer_text="delivery charge koto")
+check("delivery add_respect incomplete -> direct 70/120",
+      "৭০ টাকা" in _r and "১২০ টাকা" in _r
+      and "বাইরে, ম্যাম" not in _r,_r)
+bot.get_ai_reply=lambda *a,**k:(
+    "ঢাকার ভিতরে ডেলিভারি চার্জ ৭০ টাকা, আর ঢাকার বাইরে "
+    "১২০ টাকা, ম্যাম।","mock")
+_r=bot.add_respect(bot.build_reply("delivery charge koto",context=""),
+    "Sadia",sender="delivery-complete",
+    customer_text="delivery charge koto")
+check("delivery complete 120 taka before madam never eaten",
+      "৭০ টাকা" in _r and "১২০ টাকা" in _r
+      and "বাইরে, ম্যাম" not in _r,_r)
+bot.get_ai_reply=_mock_ai_understand
+
+# --- pause rule: wording 30 min, AI auto-resumes 10 min ---
+check("pause constants 10 min auto-resume",
+      bot.HANDOFF_PAUSE_SECONDS==600
+      and bot.MANUAL_PAUSE_SECONDS==600,"")
+_wa="8801700010700"; _t0=time.time()
+r=send(payload("admin chai, manush er sathe kotha bolbo",
+    wa=_wa,name="Rahim"))
+check("pause handoff wording 30, timer 10",
+      r and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
+      and 590 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 605,r)
+bot.HUMAN_HANDOFF_PAUSED[_wa]=time.time()+1  # just before 10 min
+check("pause handoff silent before 10 min",
+      send(payload("hello",wa=_wa,name="Rahim"))==[])
+bot.HUMAN_HANDOFF_PAUSED[_wa]=time.time()-1  # after 10 min
+check("pause handoff customer after 10 min gets reply",
+      len(send(payload("hello",wa=_wa,name="Rahim")))==1
+      and _wa not in bot.HUMAN_HANDOFF_PAUSED)
+def _echo(_wa,_id,_body="ami team theke bolchi"):
+    return {"object":"whatsapp_business_account","entry":[{"changes":[{
+        "field":"smb_message_echoes","value":{"message_echoes":[
+            {"from":"8801337176925","to":_wa,"id":_id,
+             "type":"text","text":{"body":_body}}]}}]}]}
+_wa="8801700010701"; _t0=time.time()
+client.post("/webhook",json=_echo(_wa,"wamid.echo-10a"))
+_exp=bot.HUMAN_PAUSED.get(_wa,0)
+check("pause manual timer 10 min from manual reply",
+      590 < _exp-_t0 <= 605,_exp-_t0)
+check("pause manual silent, customer msg does not extend",
+      send(payload("hello",wa=_wa,name="Rahim"))==[]
+      and bot.HUMAN_PAUSED.get(_wa)==_exp)
+bot.transcribe_audio=lambda b,m:"hello"
+check("pause manual blocks voice and picture, per chat",
+      send(payload(mtype="audio",extra={"audio":{"id":"mp1"}},
+          wa=_wa,name="Rahim"))==[]
+      and send(payload(mtype="image",
+          extra={"image":{"id":"mp2","caption":"ata ase"}},
+          wa=_wa,name="Rahim"))==[]
+      and (bot.RECENT_IMAGES.get(_wa) or {}).get("media_id")!="mp2"
+      and len(send(payload("hello",wa="8801700010702",
+          name="Rahim")))==1)
+bot.HUMAN_PAUSED[_wa]=time.time()+60  # team still talking
+_t0=time.time()
+client.post("/webhook",json=_echo(_wa,"wamid.echo-10b",
+    "team ekhono kotha bolche"))
+check("pause manual last reply resets 10 min timer",
+      590 < bot.HUMAN_PAUSED.get(_wa,0)-_t0 <= 605
+      and send(payload("hello",wa=_wa,name="Rahim"))==[])
+bot.HUMAN_PAUSED[_wa]=time.time()-1  # 10 min after last manual
+check("pause manual AI reconnects after 10 min",
+      len(send(payload("hello",wa=_wa,name="Rahim")))==1
+      and _wa not in bot.HUMAN_PAUSED)
+
+# --- pause seconds env override (short live test) ---
+check("pause env unset defaults 600 each",
+      bot.handoff_pause_seconds()==600
+      and bot.manual_pause_seconds()==600,"")
+os.environ["HANDOFF_PAUSE_SECONDS"]="30"
+os.environ["MANUAL_PAUSE_SECONDS"]="60"
+check("pause env override 30/60 read live",
+      bot.handoff_pause_seconds()==30
+      and bot.manual_pause_seconds()==60,"")
+_wa="8801700010703"; _t0=time.time()
+r=send(payload("admin chai, manush er sathe kotha bolbo",
+    wa=_wa,name="Rahim"))
+check("pause env handoff timer 30s, wording still 30 min",
+      r and "৩০ মিনিটের মধ্যে কেউ এসে" in r[0][1]
+      and 25 < bot.HUMAN_HANDOFF_PAUSED.get(_wa,0)-_t0 <= 35,r)
+check("pause env handoff silent inside 30s",
+      send(payload("hello",wa=_wa,name="Rahim"))==[])
+bot.HUMAN_HANDOFF_PAUSED[_wa]=time.time()-1  # 30s over
+check("pause env handoff resumes after 30s",
+      len(send(payload("hello",wa=_wa,name="Rahim")))==1
+      and _wa not in bot.HUMAN_HANDOFF_PAUSED)
+_wa="8801700010704"; _t0=time.time()
+client.post("/webhook",json=_echo(_wa,"wamid.echo-env60"))
+check("pause env manual timer 60s from manual reply",
+      55 < bot.HUMAN_PAUSED.get(_wa,0)-_t0 <= 65,
+      bot.HUMAN_PAUSED.get(_wa,0)-_t0)
+check("pause env manual silent inside 60s",
+      send(payload("hello",wa=_wa,name="Rahim"))==[])
+bot.HUMAN_PAUSED[_wa]=time.time()-1  # 60s over
+check("pause env manual AI reconnects after 60s",
+      len(send(payload("hello",wa=_wa,name="Rahim")))==1
+      and _wa not in bot.HUMAN_PAUSED)
+for _bad in ("", "abc", "0", "-30"):
+    os.environ["HANDOFF_PAUSE_SECONDS"]=_bad
+    os.environ["MANUAL_PAUSE_SECONDS"]=_bad
+    check(f"pause env invalid {_bad!r} falls back 600",
+          bot.handoff_pause_seconds()==600
+          and bot.manual_pause_seconds()==600,"")
+os.environ["HANDOFF_PAUSE_SECONDS"]="99999999"
+check("pause env huge value capped at 1 day",
+      bot.handoff_pause_seconds()==86400,"")
+os.environ.pop("HANDOFF_PAUSE_SECONDS",None)
+os.environ.pop("MANUAL_PAUSE_SECONDS",None)
+check("pause env removed restores 600 each",
+      bot.handoff_pause_seconds()==600
+      and bot.manual_pause_seconds()==600,"")
 
 
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))

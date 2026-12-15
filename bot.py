@@ -20,7 +20,9 @@ import requests
 from dotenv import load_dotenv
 from flask import Flask, request
 
-from ai import get_ai_reply, extract_screenshot_product_info, transcribe_audio
+from ai import (get_ai_reply, extract_screenshot_product_info,
+                transcribe_audio, DELIVERY_CHARGE_REPLY,
+                _delivery_charge_ask, _delivery_charge_complete)
 from product_search import (EXACT_NOT_FOUND_REPLY,
                             FALLBACK_REPLY as PRODUCT_FALLBACK,
                             INVALID_SKU_REPLY, extract_sku, normalize,
@@ -39,12 +41,52 @@ PORT = int(os.getenv("PORT", "5000"))
 GRAPH = "https://graph.facebook.com/v21.0"
 
 SEEN_MESSAGE_IDS = deque(maxlen=500)
-HUMAN_PAUSED = {}  # wa_id -> expiry (owner manual reply, 1 min)
-# Customer asked for a human/admin (or is excessively annoyed):
-# one short reply, then NO automatic replies in THAT chat for
-# 30 minutes, auto-resume after. Separate from the owner's
-# 1-minute manual pause above — neither shortens the other.
-HANDOFF_PAUSE_SECONDS = 30 * 60
+HUMAN_PAUSED = {}  # wa_id -> expiry (team manual reply)
+# Pause rule (Sha Ali 15 Dec): the handoff WORDING still says
+# wait, someone will talk within 30 minutes — but automatic
+# replies resume after 10 minutes in that chat. Same for a
+# team manual reply: AI stays off while the team is talking
+# and reconnects 10 minutes after the LAST manual reply
+# (every manual echo resets that chat's timer). Per chat,
+# every section (text/voice/picture); other chats continue.
+AUTO_RESUME_PAUSE_SECONDS = 10 * 60  # default: 600s each
+_MAX_PAUSE_SECONDS = 24 * 60 * 60  # typo guard: never lock a chat >1 day
+
+
+def _pause_seconds(env_name):
+    """Pause length from env (seconds), default 600.
+
+    For a short live test set HANDOFF_PAUSE_SECONDS=30 (or 60)
+    and/or MANUAL_PAUSE_SECONDS=30 in Railway Variables and
+    restart/redeploy; afterwards remove them (or set 600) and
+    restart again to restore 10 minutes. Read on every use, so
+    the value always matches the process env. Empty, invalid,
+    or <=0 falls back to 600 — a typo must never disable the
+    pause or crash the bot."""
+    raw = (os.getenv(env_name) or "").strip()
+    if not raw:
+        return AUTO_RESUME_PAUSE_SECONDS
+    try:
+        seconds = int(float(raw))
+    except (TypeError, ValueError):
+        return AUTO_RESUME_PAUSE_SECONDS
+    if seconds <= 0:
+        return AUTO_RESUME_PAUSE_SECONDS
+    return min(seconds, _MAX_PAUSE_SECONDS)
+
+
+def handoff_pause_seconds():
+    return _pause_seconds("HANDOFF_PAUSE_SECONDS")
+
+
+def manual_pause_seconds():
+    return _pause_seconds("MANUAL_PAUSE_SECONDS")
+
+
+# Import-time snapshot (env at process start); the functions
+# above are what the pause timers actually use.
+HANDOFF_PAUSE_SECONDS = handoff_pause_seconds()
+MANUAL_PAUSE_SECONDS = manual_pause_seconds()
 HUMAN_HANDOFF_PAUSED = {}  # wa_id -> expiry
 ANNOYANCE_WINDOW_SECONDS = 600
 ANNOYANCE_EVENTS = {}  # wa_id -> [(at, score)] strong annoyance
@@ -123,7 +165,9 @@ def handle_change(change):
     field = change.get("field")
     print(f"Webhook field={field} keys={list((change.get('value') or {}).keys())}", flush=True)
     value = change.get("value") or {}
-    # Owner replied manually in WhatsApp Business app -> pause 1 min
+    # Team replied manually in WhatsApp Business app -> AI off
+    # in that chat until 10 min after the LAST manual reply;
+    # each new manual echo resets the timer.
     if field in ("smb_message_echoes", "message_echoes"):
         echoes = value.get("message_echoes") or value.get("messages") or []
         for echo in echoes:
@@ -131,14 +175,17 @@ def handle_change(change):
                 continue
             rid = echo.get("to") or echo.get("recipient_id")
             if rid:
-                HUMAN_PAUSED[str(rid)] = time.time() + 60
+                HUMAN_PAUSED[str(rid)] = \
+                    time.time() + manual_pause_seconds()
                 _remember(str(rid),"business",extract_text(echo) or "[product photo]")
                 if echo.get("type")=="image":
                     RECENT_IMAGES[str(rid)]={"bytes":None,"mime":None,
                         "media_id":(echo.get("image") or {}).get("id"),
                         "caption":extract_text(echo),"at":time.time(),
                         "answered_at":0,"owner_sent":True}
-                print("Owner took over chat — bot paused 1 min there.")
+                print("Team took over chat — AI off there until "
+                      f"{manual_pause_seconds()}s after last "
+                      "manual reply.")
         return
     if field != "messages":
         return  # statuses, history sync, app state: ignore
@@ -300,11 +347,11 @@ def _sender_lock(sender):
         return _SENDER_LOCKS.setdefault(sender, threading.Lock())
 
 
-# --- Human handoff: 30-minute automatic-reply pause ---
+# --- Human handoff: wording 30 min, auto-resume 10 min ---
 # Sha Ali 15 Dec 18:20: customer says bot/automation er sathe
 # kotha bolte chai na, human/admin/manush er sathe kotha chai,
 # or is excessively annoyed -> one short human reply, automatic
-# off in that chat 30 minutes, then auto-resume. Other chats
+# off in that chat 10 minutes, then auto-resume. Other chats
 # continue. A single "faltu" is NOT enough (normal sorry reply).
 _BOT_WORDS = ("bot", "automation", "automatic", "robot", "ai",
               "বট", "অটোমেশন", "অটোমেটিক", "রোবট", "এআই")
@@ -419,10 +466,12 @@ def _handoff_trigger(sender, text, now=None):
 
 def _start_human_handoff(sender, reason, now=None):
     now = time.time() if now is None else now
-    HUMAN_HANDOFF_PAUSED[sender] = now + HANDOFF_PAUSE_SECONDS
+    HUMAN_HANDOFF_PAUSED[sender] = now + handoff_pause_seconds()
     ANNOYANCE_EVENTS.pop(sender, None)
-    print(f"Human handoff ({reason}) — automatic replies off "
-          f"30 min in this chat.", flush=True)
+    print(f"Human handoff ({reason}) — wording says 30 min, "
+          f"automatic replies resume after "
+          f"{handoff_pause_seconds()}s in this chat.",
+          flush=True)
     if reason == "annoyed":
         return ("দুঃখিত, বিরক্ত করে ফেললাম। ঠিক আছে, আপনি "
                 "অপেক্ষা করুন। ৩০ মিনিটের মধ্যে কেউ এসে "
@@ -441,6 +490,18 @@ def _human_handoff_paused(sender, now=None):
     return 0
 
 
+def _manual_paused(sender, now=None):
+    """Team manual chat: AI off until 10 min after the last
+    manual reply in THIS chat, then auto-reconnects."""
+    now = time.time() if now is None else now
+    expiry = HUMAN_PAUSED.get(sender, 0)
+    if expiry > now:
+        return expiry
+    if expiry:
+        HUMAN_PAUSED.pop(sender, None)  # auto-reconnect
+    return 0
+
+
 def handle_message(message, profile_name="", contact_wa_id=None):
     sender = str(message.get("from") or contact_wa_id or "")
     # Handoff pause gates EVERYTHING in this chat (text, voice,
@@ -451,6 +512,18 @@ def handle_message(message, profile_name="", contact_wa_id=None):
         already_seen(message.get("id"))
         print("Human handoff pause — no automatic reply "
               f"({int(_expiry - time.time())}s left).", flush=True)
+        _remember(sender, "customer",
+                  extract_text(message) or
+                  f"[{message.get('type') or 'message'}]")
+        return
+    # Team manual pause gates EVERYTHING in this chat too
+    # (text, voice, picture) until 10 min after the last
+    # manual reply; a customer message never extends it.
+    _m_expiry = _manual_paused(sender)
+    if _m_expiry:
+        already_seen(message.get("id"))
+        print("Team manual chat — AI off "
+              f"({int(_m_expiry - time.time())}s left).", flush=True)
         _remember(sender, "customer",
                   extract_text(message) or
                   f"[{message.get('type') or 'message'}]")
@@ -505,8 +578,9 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         print("Human handoff pause — no automatic reply.",
               flush=True)
         return
-    if HUMAN_PAUSED.get(sender, 0) > time.time():
-        print("Owner manual chat — bot silent 1 min.", flush=True)
+    if _manual_paused(sender):
+        print("Team manual chat — AI off until 10 min after "
+              "last manual reply.", flush=True)
         return
     text = extract_text(message)
     is_image = message.get("type") == "image"
@@ -526,7 +600,8 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
                   flush=True)
             return
     # Human handoff (text / voice transcript / picture caption):
-    # one short reply, then automatic off 30 min in this chat.
+    # one short reply (wording 30 min), automatic resumes
+    # after 10 min in this chat.
     if text:
         _reason = _handoff_trigger(sender, text)
         if _reason:
@@ -610,10 +685,10 @@ def _handle_message_locked(message, profile_name="", contact_wa_id=None):
         RECENT_IMAGES[sender]["answered_at"] = time.time()
     if intent == "human_handoff":
         # Fallback (detector above normally catches this first):
-        # human handoff pauses automatic replies 30 minutes in
+        # human handoff pauses automatic replies 10 minutes in
         # this chat only; other chats keep replying.
         HUMAN_HANDOFF_PAUSED[sender] = \
-            time.time() + HANDOFF_PAUSE_SECONDS
+            time.time() + handoff_pause_seconds()
     print("Sending reply...", flush=True)
     reply=re.sub(r"01337176925","",reply)
     if reply.startswith("ওয়ালাইকুমুস সালাম") or "whatsapp.com/channel" in reply:
@@ -766,6 +841,11 @@ def add_respect(reply, name, sender=None, context="",
     # Never address customer by name; address varies naturally
     # (see _varied_address) — no fixed "হ্যালো স্যার" prefix.
     # Keep owner name শাহ আলী when answering who the owner is.
+    # Delivery charge asked but either amount missing (live:
+    # "ঢাকার বাইরে, ম্যাম।"): direct fact whole, never partial.
+    if _delivery_charge_ask(customer_text) and \
+            not _delivery_charge_complete(reply):
+        reply = DELIVERY_CHARGE_REPLY
     reply = reply.replace("শাহ আলী", "শা আলী")  # owner: Sha Ali, no H
     owner = "শা আলী" in reply and "মালিক" in reply
     if not owner:
@@ -776,11 +856,15 @@ def add_respect(reply, name, sender=None, context="",
     reply = re.sub(r"^(হ্যালো\s*)?(স্যার|ম্যাম)[!।,]?\s*", "", reply.strip())
     # Strip a customer name before Sir/Ma'am, but never eat a
     # sorry/correction word ("দুঃখিত স্যার, ভুল বুঝেছিলাম" must
-    # keep its sorry — live correction replies lost it).
+    # keep its sorry — live correction replies lost it) and
+    # never eat an amount ("১২০ টাকা, ম্যাম" lost its 120 live:
+    # Bangla digits sit in the same Unicode block as letters).
     if not owner:
         reply = re.sub(r"(?<!দুঃখিত )(?<!সরি )([\u0980-\u09FF]+\s+){1,2}(স্যার|ম্যাম)(?=[,।!])",
                        lambda m: m.group(0) if any(w in m.group(0) for w in
-                           ("দুঃখিত","সরি","হ্যালো","ভুল")) else "", reply)
+                           ("দুঃখিত","সরি","হ্যালো","ভুল","টাকা"))
+                           or re.search(r"[0-9০-৯]", m.group(0))
+                           else "", reply)
     title = _locked_title(name, sender, context, customer_text)
     if "কোন প্রোডাক্টটা" in reply or "?product=SKU-" in reply or "tawzoon.ai.studio/dashboard" in reply \
             or "tawzoon.ai.studio/orders" in reply \
@@ -894,7 +978,7 @@ def _voice_fail_reply(sender):
     if count == 1:
         return "ভয়েসটা ঠিকমতো শুনতে পাই নাই, আরেকবার পাঠাবেন?"
     if count == 2:
-        HUMAN_PAUSED[sender] = now + 60
+        HUMAN_HANDOFF_PAUSED[sender] = now + handoff_pause_seconds()
         return "দুঃখিত, এই ভয়েসটাও স্পষ্ট শুনতে পাচ্ছি না। আপনি অপেক্ষা করুন, ৩০ মিনিটের মধ্যে কেউ এসে আপনার সাথে কথা বলবে।"
     print("Voice fail 3rd+ — human handoff already sent.", flush=True)
     return None
@@ -1164,6 +1248,12 @@ def _guard_reply(text, reply, context=""):
     defect) is completed with the known fact; a madam/sir
     correction reply that blames the customer becomes the
     clean acknowledgement. Everything else passes through."""
+    if (_delivery_charge_ask(text)
+            or detect_intent(text) == "delivery_charge") and \
+            not _delivery_charge_complete(reply):
+        # Live truncation "ঢাকার বাইরে, ম্যাম।" (120 missing):
+        # incomplete delivery answer -> direct fact whole.
+        return DELIVERY_CHARGE_REPLY
     if _office_work_text(text):
         if "মোহাম্মদপুর" in reply and any(
                 w in reply for w in ("রিসেলিং", "রেফারেন্স")):

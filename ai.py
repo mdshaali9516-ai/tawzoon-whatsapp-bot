@@ -377,6 +377,27 @@ def _delivery_charge_ask(customer_text=""):
                              "না নিলে", "ke dibe", "কে দিবে"))
 
 
+DELIVERY_CHARGE_REPLY = (
+    "ঢাকার ভিতরে ডেলিভারি চার্জ ৭০ টাকা, আর ঢাকার বাইরে "
+    "১২০ টাকা।")
+
+
+def _delivery_charge_complete(reply):
+    """Both known amounts, correctly paired: inside Dhaka
+    70 AND outside Dhaka 120. Live truncation sent only
+    "ঢাকার বাইরে, ম্যাম।" with the 120 eaten — a delivery
+    answer missing either amount is never complete."""
+    text = (reply or "").translate(
+        str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
+    inside = re.search(
+        r"(?:ঢাকার\s*)?ভিতরে[^।]{0,40}?(?<!\d)70(?!\d)"
+        r"(?:\s*টাকা)?", text)
+    outside = re.search(
+        r"(?:ঢাকার\s*)?বাইরে[^।]{0,40}?(?<!\d)120(?!\d)"
+        r"(?:\s*টাকা)?", text)
+    return bool(inside and outside)
+
+
 def _wrong_money(reply, customer_text=""):
     amounts = _money_amounts(reply)
     if not amounts:
@@ -517,6 +538,11 @@ def _validate_reason(reply, customer_text="", context=""):
     # (live: strict formal/length rejects -> weak stall).
     if "স্যার" in reply and "ম্যাম" in reply:
         return "both-titles"
+    # Delivery charge asked: BOTH amounts or it does not go
+    # out (live: "ঢাকার বাইরে, ম্যাম।" — 120 missing).
+    if _delivery_charge_ask(customer_text) and \
+            not _delivery_charge_complete(reply):
+        return "delivery-charge-incomplete"
     # Madam/sir correction: clean acknowledgement only, never
     # blame the customer for not saying it earlier.
     if _title_correction_ask(customer_text) and \
@@ -731,6 +757,11 @@ def _salvage_reply(reply, customer_text="", context=""):
     if _want0 and _title_bad_semantics(text):
         return (f"ঠিক আছে, এখন থেকে {_want0} বলেই ডাকব। "
                 "বলুন, কী জানতে চান?")
+    # Delivery charge: incomplete salvage is replaced whole
+    # with the direct fact — never one amount alone.
+    if _delivery_charge_ask(customer_text) and \
+            not _delivery_charge_complete(text):
+        return DELIVERY_CHARGE_REPLY
     kept = []
     for sent in _sentences(text):
         if _incomplete_sentence(sent):
