@@ -814,5 +814,39 @@ r=send(payload("office e giye kaj korte chai",wa="8801700010401",name="Rahim"))
 check("office join explicit still links",r
       and "tawzoon.ai.studio/download" in r[0][1],r)
 
+# --- picture speed: safe parallel/early-exit, exact rules unchanged ---
+import glob as _glob
+_shots=sorted(_glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","messenger-bot","test-assets","Screenshot_*.png")))
+if len(_shots)==7:
+    _ok=all(len(product_search._image_variants(open(f,"rb").read(),"image/png"))>=2
+            and len(product_search._screenshot_crops(_Im.open(f).convert("RGB")))>=9 for f in _shots)
+    check("7 screenshots variants/crops simulated",_ok,len(_shots))
+_abs=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","messenger-bot","test-assets","absent-drone.jpg")
+if os.path.exists(_abs):
+    _aim=_Im.open(_abs).convert("RGB")
+    check("absent image crops no claim path",len(product_search._crop_feats(_aim))>=5,"")
+    check("crop feats cached same object",product_search._crop_feats(_aim) is product_search._crop_feats(_aim),"")
+# catalog candidates: parallel fetches, insertion order preserved
+_orig_get,_orig_cat=product_search._get_json,product_search.fetch_catalog
+def _slow_get(url,timeout=15):
+    time.sleep(0.3); sku=url.rsplit("/",1)[-1]
+    return 200,{"nameEn":"P "+sku,"productCode":sku,"price":100,"images":[]}
+product_search._get_json=_slow_get
+product_search.fetch_catalog=lambda term:(time.sleep(0.3),[])[1]
+_t0=time.time(); _cands=product_search._catalog_candidates(["hoodie"],["SKU-1","SKU-2","SKU-3","SKU-4"]); _el=time.time()-_t0
+check("catalog candidates parallel order kept",[c["sku"] for c in _cands]==["SKU-1","SKU-2","SKU-3","SKU-4"] and _el<0.9,(_el,_cands))
+product_search._get_json,_orig_get2=_orig_get,None; product_search.fetch_catalog=_orig_cat
+# OCR early exit on first visible SKU, slow slots do not block
+_orig_slots,_orig_ask=ai.provider_slots,ai._ask_gemini
+ai.provider_slots=lambda:[(f"Gemini#{i}","gemini",f"k{i}","","m") for i in range(1,5)]
+def _ask(key,*a,**k):
+    if key!="k1": time.sleep(2)
+    return '{"kind":"product","sku":"34375","name":"","ambiguous":false,"candidates":[]}'
+ai._ask_gemini=_ask
+_t0=time.time(); _info=ai.extract_screenshot_product_info(image_bytes=_buf.getvalue(),image_mime="image/jpeg",caption="ata ase"); _el=time.time()-_t0
+check("ocr early sku exit fast",_info.get("sku")=="34375" and _el<1.5,(_el,_info))
+ai.provider_slots,ai._ask_gemini=_orig_slots,_orig_ask
+
+
 print(f"\n{total[0]} checks, {len(fails)} failures" + ("" if fails else " — ALL PASS"))
 sys.exit(1 if fails else 0)

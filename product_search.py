@@ -547,8 +547,18 @@ def _catalog_candidates(keywords, visual_skus):
     keyword catalog search, so the true product is in the set even
     when the visual API scored it low or tied it with others."""
     by_sku = {}
-    for sku in visual_skus:
-        status, payload = _get_json(PRODUCT_API + "/" + quote(sku))
+    # Independent detail/catalog GETs in parallel (order preserved
+    # by map): sequential fetches added seconds before pixel
+    # verification could even start. Same URLs, same claim rules.
+    from concurrent.futures import ThreadPoolExecutor
+    def _detail(sku):
+        return _get_json(PRODUCT_API + "/" + quote(sku))
+    if visual_skus:
+        with ThreadPoolExecutor(max_workers=min(12, len(visual_skus))) as ex:
+            details = list(ex.map(_detail, visual_skus))
+    else:
+        details = []
+    for status, payload in details:
         if status == 200 and isinstance(payload, dict):
             p = normalise_product(payload)
             if p and p.get("sku"):
@@ -562,17 +572,38 @@ def _catalog_candidates(keywords, visual_skus):
     _cat = ("hoodie", "shirt", "pant", "jacket", "panjabi", "saree",
             "shoes", "sneakers", "watch", "bag", "tshirt", "trouser")
     terms.sort(key=lambda w: _cat.index(w) if w in _cat else 99)
-    for term in terms[:3]:
-        for p in fetch_catalog(term):
+    if terms:
+        with ThreadPoolExecutor(max_workers=min(3, len(terms))) as ex:
+            catalogs = list(ex.map(fetch_catalog, terms[:3]))
+    else:
+        catalogs = []
+    for catalog in catalogs:
+        for p in catalog:
             if p.get("sku"):
                 by_sku.setdefault(p["sku"].upper(), p)
     return list(by_sku.values())[:130]
 
 
+_CROP_FEAT_CACHE = {}
+
+def _crop_feats(im):
+    # Category scan re-verifies the same screenshot up to 6x;
+    # crop features are identical each time. Cache keeps a
+    # reference to im so its id cannot be reused by another image.
+    key = id(im)
+    hit = _CROP_FEAT_CACHE.get(key)
+    if hit and hit[0] is im:
+        return hit[1]
+    feats = [_feature(c) for c in _screenshot_crops(im)[:13]]
+    if len(_CROP_FEAT_CACHE) >= 4:
+        _CROP_FEAT_CACHE.clear()
+    _CROP_FEAT_CACHE[key] = (im, feats)
+    return feats
+
 def _verify_by_catalog_images(im, candidates, priority_skus=()):
     """Best per-SKU pixel match of screenshot crops vs catalog
     images. Returns [(mse, corr, product), ...] sorted best first."""
-    crop_feats = [_feature(c) for c in _screenshot_crops(im)[:13]]
+    crop_feats = _crop_feats(im)
     jobs = []
     for p in candidates:
         # All images for visual-matched SKUs (the exact colour
@@ -585,11 +616,17 @@ def _verify_by_catalog_images(im, candidates, priority_skus=()):
     with ThreadPoolExecutor(max_workers=24) as ex:
         feats = list(ex.map(lambda j: _candidate_image_feature(j[1]), jobs))
     best = {}
+    _sim_memo = {}
     for (p, _url), feat in zip(jobs, feats):
         if feat is None:
             continue
-        for cf in crop_feats:
-            mse, corr = _feature_similarity(cf, feat)
+        for ci, cf in enumerate(crop_feats):
+            # Same catalog image URL under several SKUs shares one
+            # cached feature object: identical similarity, compute once.
+            memo_key = (ci, id(feat))
+            if memo_key not in _sim_memo:
+                _sim_memo[memo_key] = _feature_similarity(cf, feat)
+            mse, corr = _sim_memo[memo_key]
             sku = p["sku"].upper()
             if sku not in best or mse < best[sku][0]:
                 best[sku] = (mse, corr, p)

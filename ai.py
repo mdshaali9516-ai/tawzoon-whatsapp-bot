@@ -564,13 +564,21 @@ def extract_screenshot_product_info(image_bytes=None, image_mime=None,
                       f"({str(reply)[:100]!r})", flush=True)
             return info
         infos = []
-        with ThreadPoolExecutor(max_workers=len(use)) as ex:
-            futs = [ex.submit(ask, s) for s in use]
-            for fut in as_completed(futs):
-                try:
-                    infos.append(fut.result())
-                except Exception:
-                    pass
+        ex = ThreadPoolExecutor(max_workers=len(use))
+        futs = [ex.submit(ask, s) for s in use]
+        for fut in as_completed(futs):
+            try:
+                info = fut.result()
+            except Exception:
+                continue
+            infos.append(info)
+            # Safe early exit: a visible SKU is the strongest OCR
+            # result and _merge_ocr returns the first SKU anyway,
+            # so waiting for slower slots cannot change the claim.
+            # (Name/candidates still wait: a later SKU could win.)
+            if info and info.get("sku"):
+                break
+        ex.shutdown(wait=False)
         return infos
 
     info = _merge_ocr(run_round(variants[0][0], variants[0][1]))
