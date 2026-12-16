@@ -301,9 +301,13 @@ def home():
 
 # --- WhatsApp account approval (owner order 16 Dec 2026) ---
 # Site POSTs /notify-registration (shared secret) on new reseller
-# register -> bot messages owner. Owner replies "accept <phone>"
+# register -> bot messages owner. Owner replies just "accept" or
+# "approve" (approves most recent pending) or "accept <phone>"
 # -> bot approves via site internal API -> welcome to reseller.
 OWNER_WHATSAPP = os.getenv("OWNER_WHATSAPP", "8801722439516")
+# Pending registrations notified to owner, oldest first. Plain
+# "accept"/"approve" approves the most recent (last) one.
+_PENDING_REGISTRATIONS = []
 APPROVAL_SECRET = os.getenv("APPROVAL_SECRET", "")
 SITE_API_URL = os.getenv(
     "SITE_API_URL", "https://tawzoon-app-backup.ai.studio").rstrip("/")
@@ -324,10 +328,13 @@ def notify_registration():
     phone = re.sub(r"\D", "", str(data.get("phone") or ""))
     if not name or len(phone) != 11:
         return "Bad request", 400
+    _PENDING_REGISTRATIONS[:] = [
+        p for p in _PENDING_REGISTRATIONS if p["phone"] != phone]
+    _PENDING_REGISTRATIONS.append({"name": name, "phone": phone})
     ok = send_message(OWNER_WHATSAPP,
         "🆕 নতুন reseller account খুলছে!\n"
         f"নাম: {name}\nনম্বর: {phone}\n\n"
-        f"Approve করতে reply দিন:\naccept {phone}")
+        "Approve করতে শুধু reply দিন:\naccept")
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
 
 
@@ -336,11 +343,20 @@ def _handle_owner_accept(sender, text):
     digits = re.sub(r"\D", "", str(sender or ""))
     if digits != OWNER_WHATSAPP:
         return False
-    m = re.fullmatch(r"accept\s+(01\d{9})", (text or "").strip(),
-                     re.IGNORECASE)
+    m = re.fullmatch(r"(?:accept|approve|ok|okay)(?:\s+(01\d{9}))?",
+                     (text or "").strip(), re.IGNORECASE)
     if not m:
         return False
-    phone = m.group(1)
+    if m.group(1):
+        phone = m.group(1)
+    elif _PENDING_REGISTRATIONS:
+        phone = _PENDING_REGISTRATIONS[-1]["phone"]
+    else:
+        send_message(OWNER_WHATSAPP,
+            "এখন কোনো নতুন pending reseller account নাই। "
+            "নতুন account খুললে এখানে notify আসবে, তখন শুধু "
+            "accept লিখলেই approve হয়ে যাবে।")
+        return True
     try:
         r = requests.post(
             SITE_API_URL + "/api/internal/approve-employee",
@@ -357,6 +373,8 @@ def _handle_owner_accept(sender, text):
             f"⚠️ {phone} approve হয় নাই। "
             f"{data.get('error') or 'Site API error, আবার try করুন।'}")
         return True
+    _PENDING_REGISTRATIONS[:] = [
+        p for p in _PENDING_REGISTRATIONS if p["phone"] != phone]
     name = data.get("name") or ""
     send_message("880" + phone[1:],
         f"আসসালামু আলাইকুম {name}। স্বাগতম TawZoon-এ! 🎉\n"
