@@ -376,7 +376,7 @@ def _handle_owner_accept(sender, text):
     _PENDING_REGISTRATIONS[:] = [
         p for p in _PENDING_REGISTRATIONS if p["phone"] != phone]
     name = data.get("name") or ""
-    send_message("880" + phone[1:],
+    _welcome_ok = send_message("880" + phone[1:],
         f"আসসালামু আলাইকুম {name}। স্বাগতম TawZoon-এ! 🎉\n"
         "আপনার reseller account accept হয়েছে। এখন থেকে সুন্দরভাবে "
         "কাজ করতে পারবেন।\n\n"
@@ -385,8 +385,12 @@ def _handle_owner_accept(sender, text):
         "Website: https://tawzoon.ai.studio/\n\n"
         "আমাদের channel/group-এ add হয়ে থাকেন, product marketing-এর "
         f"জন্য এখানে product দেওয়া হয়:\n{CHANNEL_LINK}")
-    send_message(OWNER_WHATSAPP,
-        f"✅ {name} ({phone}) approve হইছে, welcome message পাঠানো হইছে।")
+    if _welcome_ok:
+        send_message(OWNER_WHATSAPP,
+            f"✅ {name} ({phone}) approve হইছে, welcome message পাঠানো হইছে।")
+    else:
+        send_message(OWNER_WHATSAPP,
+            f"✅ {name} ({phone}) approve হইছে, কিন্তু welcome message যায় নাই। নম্বরে WhatsApp নাই বা Meta নেয় নাই।")
     return True
 
 
