@@ -1377,6 +1377,50 @@ def _is_pure(text, phrases):
     return not rest.strip()
 
 
+def _work_link_ask(text, context=""):
+    """Interest/link/details licence for the 3 work links
+    (live 16 Dec: "Hae" after reselling ask, category interest,
+    "grup ba page link ta din", "website link ta din" and
+    "বিস্তারিত জানতে চাই" all got NO download/register/guide
+    links and Sha Ali had to send them manually). Product-
+    specific link asks and download problems are excluded
+    (handled separately)."""
+    low = (text or "").lower()
+    if any(w in low for w in ("product er link", "product link",
+            "প্রোডাক্টের লিংক", "ei product", "এই প্রোডাক্ট", "sku",
+            # Section link asks keep ONLY their own section link.
+            "dashboard", "ড্যাশবোর্ড", "referral", "রেফারেল",
+            "home page", "হোম পেজ", "login", "লগইন", "orders",
+            "cart", "কার্ট", "profile", "প্রোফাইল", "balance",
+            "ব্যালেন্স", "withdraw", "উত্তোলন", "course",
+            "campaign", "notification")):
+        return False
+    if any(w in low for w in (
+            "interested", "interest", "আগ্রহী", "bistarito",
+            "বিস্তারিত", "details den", "details din",
+            "details chai", "link den", "link din", "link ta din",
+            "link ta den", "link daw", "link dao", "link pathao",
+            "link chai", "লিংক দেন", "লিংক দিন", "লিংকটা দিন",
+            "লিংক চাই", "website link", "page link", "group link",
+            "app link", "grup", "ওয়েবসাইট লিংক", "পেজ লিংক",
+            "গ্রুপ লিংক")):
+        return True
+    ctx = (context or "").lower()
+    reselling_ctx = any(w in ctx for w in (
+        "রিসেলিং", "reselling", "reseller", "কাজ শুরু"))
+    if low.strip(" .!?") in ("hae", "ha", "hya", "ji", "হ্যাঁ",
+            "জি", "yes", "ok", "accha", "আচ্ছা") and reselling_ctx:
+        return True
+    # Naming categories they want to sell, inside a reselling
+    # conversation = interest; give links with the answer.
+    if reselling_ctx and any(w in low for w in (
+            "cosmetics", "jewellery", "jewelry", "saree", "shari",
+            "fashion", "কসমেটিকস", "জুয়েলারি", "শাড়ি", "ফ্যাশন",
+            "meyeder", "মেয়েদের")):
+        return True
+    return False
+
+
 def _with_links(reply, intent, text="", context=""):
     """Code appends ONLY the exact link(s) this message needs.
     AI writes no links (validation rejects them). Work links
@@ -1398,7 +1442,7 @@ def _with_links(reply, intent, text="", context=""):
             or any(w in (context or "").lower() for w in
                    ("download", "register", "kaj", "কাজ"))):
         return reply + "\n\n" + LINKS_BLOCK
-    if _explicit_join(text):
+    if _explicit_join(text) or _work_link_ask(text, context):
         if intent == "products_work":
             reply += "\n\nসব প্রোডাক্ট এখানে দেখতে পারবেন:\n" + _SITE
         return reply + "\n\n" + LINKS_BLOCK
