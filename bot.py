@@ -377,15 +377,17 @@ def _handle_owner_accept(sender, text):
     _PENDING_REGISTRATIONS[:] = [
         p for p in _PENDING_REGISTRATIONS if p["phone"] != phone]
     name = data.get("name") or ""
-    _welcome_ok = send_message("880" + phone[1:],
-        f"আসসালামু আলাইকুম {name}। স্বাগতম TawZoon-এ! 🎉\n"
-        "আপনার reseller account accept হয়েছে। এখন থেকে সুন্দরভাবে "
-        "কাজ করতে পারবেন।\n\n"
-        "Apps download করছেন কিনা অবশ্যই আমাদেরকে জানাবেন।\n"
-        "Download: https://tawzoon.ai.studio/download\n"
-        "Website: https://tawzoon.ai.studio/\n\n"
-        "আমাদের channel/group-এ add হয়ে থাকেন, product marketing-এর "
-        f"জন্য এখানে product দেওয়া হয়:\n{CHANNEL_LINK}")
+    _welcome_ok = send_template("880" + phone[1:], "tawzoon_welcome", "bn", [name or "ভাই"])
+    if not _welcome_ok:
+        _welcome_ok = send_message("880" + phone[1:],
+            f"আসসালামু আলাইকুম {name}। স্বাগতম TawZoon-এ! 🎉\n"
+            "আপনার reseller account accept হয়েছে। এখন থেকে সুন্দরভাবে "
+            "কাজ করতে পারবেন।\n\n"
+            "Apps download করছেন কিনা অবশ্যই আমাদেরকে জানাবেন।\n"
+            "Download: https://tawzoon.ai.studio/download\n"
+            "Website: https://tawzoon.ai.studio/\n\n"
+            "আমাদের channel/group-এ add হয়ে থাকেন, product marketing-এর "
+            f"জন্য এখানে product দেওয়া হয়:\n{CHANNEL_LINK}")
     if _welcome_ok and isinstance(_welcome_ok, str):
         _PENDING_WELCOME[_welcome_ok] = {"name": name, "phone": phone}
         send_message(OWNER_WHATSAPP,
@@ -1994,6 +1996,15 @@ def send_message(recipient, text):
         print("No valid recipient id — message not sent.",
               flush=True)
         return False
+    return _post(payload)
+
+
+def send_template(recipient, template, lang, params):
+    payload = {"messaging_product": "whatsapp", "recipient_type": "individual",
+               "to": str(recipient), "type": "template",
+               "template": {"name": template, "language": {"code": lang},
+                            "components": [{"type": "body", "parameters": [
+                                {"type": "text", "text": str(x)} for x in params]}]}}
     return _post(payload)
 
 
