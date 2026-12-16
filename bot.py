@@ -308,6 +308,7 @@ OWNER_WHATSAPP = os.getenv("OWNER_WHATSAPP", "8801722439516")
 # Pending registrations notified to owner, oldest first. Plain
 # "accept"/"approve" approves the most recent (last) one.
 _PENDING_REGISTRATIONS = []
+_PENDING_WELCOME = {}
 APPROVAL_SECRET = os.getenv("APPROVAL_SECRET", "")
 SITE_API_URL = os.getenv(
     "SITE_API_URL", "https://tawzoon-app-backup.ai.studio").rstrip("/")
@@ -385,9 +386,13 @@ def _handle_owner_accept(sender, text):
         "Website: https://tawzoon.ai.studio/\n\n"
         "আমাদের channel/group-এ add হয়ে থাকেন, product marketing-এর "
         f"জন্য এখানে product দেওয়া হয়:\n{CHANNEL_LINK}")
-    if _welcome_ok:
+    if _welcome_ok and isinstance(_welcome_ok, str):
+        _PENDING_WELCOME[_welcome_ok] = {"name": name, "phone": phone}
         send_message(OWNER_WHATSAPP,
-            f"✅ {name} ({phone}) approve হইছে, welcome message পাঠানো হইছে।")
+            f"✅ {name} ({phone}) approve হইছে। Welcome পাঠানো হইছে, পৌঁছাইলে আবার জানাচ্ছি।")
+    elif _welcome_ok:
+        send_message(OWNER_WHATSAPP,
+            f"✅ {name} ({phone}) approve হইছে। Welcome পাঠানো হইছে, পৌঁছাইছে কিনা নিশ্চিত না।")
     else:
         send_message(OWNER_WHATSAPP,
             f"✅ {name} ({phone}) approve হইছে, কিন্তু welcome message যায় নাই। নম্বরে WhatsApp নাই বা Meta নেয় নাই।")
@@ -466,8 +471,27 @@ def handle_change(change):
                       f"{manual_pause_seconds()}s after last "
                       "manual reply.")
         return
+    if field == "messages" and value.get("statuses"):
+        for st in value.get("statuses") or []:
+            print(f"WA status id={st.get('id')} status={st.get('status')} "
+                  f"recipient={st.get('recipient_id')} errors={st.get('errors')}", flush=True)
+            pend = _PENDING_WELCOME.get(st.get("id"))
+            if not pend:
+                continue
+            if st.get("status") in ("delivered", "read"):
+                _PENDING_WELCOME.pop(st.get("id"), None)
+                send_message(OWNER_WHATSAPP,
+                    f"✅ {pend['name']} ({pend['phone']}) welcome message পৌঁছাইছে।")
+            elif st.get("status") == "failed":
+                _PENDING_WELCOME.pop(st.get("id"), None)
+                errs = st.get("errors") or [{}]
+                why = errs[0].get("title") or errs[0].get("message") or "Meta delivery failed"
+                send_message(OWNER_WHATSAPP,
+                    f"⚠️ {pend['name']} ({pend['phone']}) approve হইছে, কিন্তু welcome message পৌঁছায় নাই। কারণ: {why}")
+        if not value.get("messages"):
+            return
     if field != "messages":
-        return  # statuses, history sync, app state: ignore
+        return  # history sync, app state: ignore
     contacts = value.get("contacts") or []
     for message in value.get("messages") or []:
         contact = _match_contact(message, contacts)
@@ -1936,6 +1960,12 @@ def _post(payload):
         print(f"Could not reach Meta: {e}")
         return False
     if r.status_code == 200:
+        try:
+            msgs = (r.json() or {}).get("messages") or []
+            if msgs and msgs[0].get("id"):
+                return msgs[0]["id"]
+        except Exception:
+            pass
         return True
     print(f"Meta refused ({r.status_code}): {r.text[:300]}")
     return False
