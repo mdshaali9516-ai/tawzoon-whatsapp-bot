@@ -352,13 +352,13 @@ def notify_order():
         if img.startswith("http"):
             send_image_url(OWNER_WHATSAPP, img,
                            f"{it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''})")
-    lines = ["🛒 নতুন order আসছে!", "",
+    lines = ["*🛒 নতুন order আসছে!*", "",
              f"Order Code: {d.get('orderCode') or ''}",
              f"Reseller: {d.get('employeeName') or ''}", "",
              "Customer:",
              f"```{d.get('customerName') or ''}```",
              f"```{d.get('customerPhone') or ''}```",
-             f"```{d.get('customerAddress') or ''}```", "",
+             f"*{d.get('customerAddress') or ''}*", "",
              f"Product: {len(items)} টা"]
     for it in items:
         qty = it.get('quantity') or 1
@@ -374,6 +374,26 @@ def notify_order():
         if part:
             send_message(OWNER_WHATSAPP, str(part))
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
+
+@app.route("/notify-money", methods=["POST"])
+def notify_money():
+    if not _approval_secret_ok(request):
+        return "Forbidden", 403
+    d = request.get_json(silent=True) or {}
+    img = str(d.get("screenshotUrl") or "")
+    if img.startswith("/"):
+        img = SITE_API_URL + img
+    if img.startswith("http"):
+        send_image_url(OWNER_WHATSAPP, img, str(d.get("title") or "Money"))
+    lines = [str(d.get("title") or "💰 Money request"), ""]
+    for k, v in (d.get("fields") or {}).items():
+        lines.append(f"{k}: {v}")
+    ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
+    for part in (d.get("copy") or []):
+        if part:
+            send_message(OWNER_WHATSAPP, str(part))
+    return ("OK" if ok else "Send failed"), (200 if ok else 502)
+
 
 def _handle_owner_accept(sender, text):
     """True if this was an owner accept command (handled)."""
