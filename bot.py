@@ -299,6 +299,79 @@ def home():
     return "TawZoon WhatsApp Bot is running!", 200
 
 
+# --- WhatsApp account approval (owner order 16 Dec 2026) ---
+# Site POSTs /notify-registration (shared secret) on new reseller
+# register -> bot messages owner. Owner replies "accept <phone>"
+# -> bot approves via site internal API -> welcome to reseller.
+OWNER_WHATSAPP = os.getenv("OWNER_WHATSAPP", "8801722439516")
+APPROVAL_SECRET = os.getenv("APPROVAL_SECRET", "")
+SITE_API_URL = os.getenv(
+    "SITE_API_URL", "https://tawzoon-app-backup.ai.studio").rstrip("/")
+CHANNEL_LINK = "https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"
+
+
+def _approval_secret_ok(req):
+    return bool(APPROVAL_SECRET) and hmac.compare_digest(
+        req.headers.get("x-tawzoon-secret", ""), APPROVAL_SECRET)
+
+
+@app.route("/notify-registration", methods=["POST"])
+def notify_registration():
+    if not _approval_secret_ok(request):
+        return "Forbidden", 403
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "").strip()
+    phone = re.sub(r"\D", "", str(data.get("phone") or ""))
+    if not name or len(phone) != 11:
+        return "Bad request", 400
+    ok = send_message(OWNER_WHATSAPP,
+        "🆕 নতুন reseller account খুলছে!\n"
+        f"নাম: {name}\nনম্বর: {phone}\n\n"
+        f"Approve করতে reply দিন:\naccept {phone}")
+    return ("OK" if ok else "Send failed"), (200 if ok else 502)
+
+
+def _handle_owner_accept(sender, text):
+    """True if this was an owner accept command (handled)."""
+    digits = re.sub(r"\D", "", str(sender or ""))
+    if digits != OWNER_WHATSAPP:
+        return False
+    m = re.fullmatch(r"accept\s+(01\d{9})", (text or "").strip(),
+                     re.IGNORECASE)
+    if not m:
+        return False
+    phone = m.group(1)
+    try:
+        r = requests.post(
+            SITE_API_URL + "/api/internal/approve-employee",
+            json={"phone": phone},
+            headers={"x-tawzoon-secret": APPROVAL_SECRET},
+            timeout=20)
+        data = r.json() if r.headers.get(
+            "content-type", "").startswith("application/json") else {}
+    except Exception as e:
+        print(f"Approve API error: {e}", flush=True)
+        data, r = {}, None
+    if not data.get("success"):
+        send_message(OWNER_WHATSAPP,
+            f"⚠️ {phone} approve হয় নাই। "
+            f"{data.get('error') or 'Site API error, আবার try করুন।'}")
+        return True
+    name = data.get("name") or ""
+    send_message("880" + phone[1:],
+        f"আসসালামু আলাইকুম {name}। স্বাগতম TawZoon-এ! 🎉\n"
+        "আপনার reseller account accept হয়েছে। এখন থেকে সুন্দরভাবে "
+        "কাজ করতে পারবেন।\n\n"
+        "Apps download করছেন কিনা অবশ্যই আমাদেরকে জানাবেন।\n"
+        "Download: https://tawzoon.ai.studio/download\n"
+        "Website: https://tawzoon.ai.studio/\n\n"
+        "আমাদের channel/group-এ add হয়ে থাকেন, product marketing-এর "
+        f"জন্য এখানে product দেওয়া হয়:\n{CHANNEL_LINK}")
+    send_message(OWNER_WHATSAPP,
+        f"✅ {name} ({phone}) approve হইছে, welcome message পাঠানো হইছে।")
+    return True
+
+
 @app.route("/webhook", methods=["GET"])
 def verify_webhook():
     mode = request.args.get("hub.mode")
@@ -719,6 +792,9 @@ def handle_message(message, profile_name="", contact_wa_id=None):
         already_seen(message.get("id"))
         print("Stale message ignored — no out-of-sequence "
               "reply.", flush=True)
+        return
+    if _handle_owner_accept(sender, extract_text(message)):
+        already_seen(message.get("id"))
         return
     if os.environ.get("NOTICE_MODE", "").strip().lower() in ("1", "true", "yes"):
         # Owner order 16 Dec 2026: notice-only mode. Max 2 replies
