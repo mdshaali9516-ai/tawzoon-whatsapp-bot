@@ -339,6 +339,29 @@ def notify_registration():
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
 
 
+@app.route("/notify-order", methods=["POST"])
+def notify_order():
+    if not _approval_secret_ok(request):
+        return "Forbidden", 403
+    d = request.get_json(silent=True) or {}
+    items = d.get("items") or []
+    lines = ["🛒 নতুন order আসছে!",
+             f"Order: {d.get('orderCode') or ''}",
+             f"Reseller: {d.get('employeeName') or ''}",
+             f"Customer: {d.get('customerName') or ''}",
+             f"নম্বর: {d.get('customerPhone') or ''}",
+             f"ঠিকানা: {d.get('customerAddress') or ''}", ""]
+    for it in items:
+        lines.append(f"• {it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''}) "
+                     f"Size: {it.get('size') or '-'} × {it.get('quantity') or 1} — ৳{it.get('unitPrice') or 0}")
+    lines += ["", f"Product total: ৳{d.get('productsTotal') or 0}",
+              f"Delivery: ৳{d.get('deliveryCharge') or 0}",
+              f"Grand total: ৳{d.get('grandTotal') or 0}",
+              f"Due: ৳{d.get('dueAmount') or 0} ({d.get('paymentMethod') or 'COD'})"]
+    ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
+    return ("OK" if ok else "Send failed"), (200 if ok else 502)
+
+
 def _handle_owner_accept(sender, text):
     """True if this was an owner accept command (handled)."""
     digits = re.sub(r"\D", "", str(sender or ""))
