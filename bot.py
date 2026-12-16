@@ -370,6 +370,9 @@ def notify_order():
               f"Grand total: ৳{d.get('grandTotal') or 0}",
               f"Due: ৳{d.get('dueAmount') or 0} ({d.get('paymentMethod') or 'COD'})"]
     ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
+    for part in [d.get('customerName'), d.get('customerPhone'), d.get('customerAddress')]:
+        if part:
+            send_message(OWNER_WHATSAPP, str(part))
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
 
 def _handle_owner_accept(sender, text):
