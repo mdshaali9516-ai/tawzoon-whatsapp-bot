@@ -354,7 +354,8 @@ def notify_order():
     else:
         addr_lines = [f"*{addr}*"]
     lines = ["*🛒 নতুন order আসছে!*", "",
-             f"*Order Code: {d.get('orderCode') or '' }*",
+             f"*Order Code: {d.get('orderCode') or ''}*",
+             f"Admin-এ order দেখুন: {SITE_API_URL}/?order={d.get('orderCode') or ''}#admin",
              f"Reseller: *{d.get('employeeName') or ''}*\nReseller নম্বর: {d.get('employeePhone') or ''}", "",
              "Customer:",
              f"```{d.get('customerName') or ''}```",
