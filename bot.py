@@ -358,6 +358,13 @@ def notify_order():
               f"Delivery: ৳{d.get('deliveryCharge') or 0}",
               f"Grand total: ৳{d.get('grandTotal') or 0}",
               f"Due: ৳{d.get('dueAmount') or 0} ({d.get('paymentMethod') or 'COD'})"]
+    for it in items:
+        img = str(it.get("imageUrl") or "")
+        if img.startswith("/"):
+            img = SITE_API_URL + img
+        if img.startswith("http"):
+            send_image_url(OWNER_WHATSAPP, img,
+                           f"{it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''})")
     ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
 
@@ -2029,6 +2036,12 @@ def send_template(recipient, template, lang, params):
                             "components": [{"type": "body", "parameters": [
                                 {"type": "text", "text": str(x)} for x in params]}]}}
     return _post(payload)
+
+
+def send_image_url(recipient, url, caption=""):
+    return _post({"messaging_product": "whatsapp", "recipient_type": "individual",
+                  "to": str(recipient), "type": "image",
+                  "image": {"link": url, "caption": caption[:1024]}})
 
 
 if __name__ == "__main__":
