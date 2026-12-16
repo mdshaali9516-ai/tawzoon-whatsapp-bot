@@ -345,16 +345,9 @@ def notify_order():
         return "Forbidden", 403
     d = request.get_json(silent=True) or {}
     items = d.get("items") or []
-    for it in items:
-        img = str(it.get("imageUrl") or "")
-        if img.startswith("/"):
-            img = SITE_API_URL + img
-        if img.startswith("http"):
-            send_image_url(OWNER_WHATSAPP, img,
-                           f"{it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''})")
     lines = ["*🛒 নতুন order আসছে!*", "",
-             f"Order Code: {d.get('orderCode') or ''}",
-             f"Reseller: {d.get('employeeName') or ''}", "",
+             f"*Order Code: {d.get('orderCode') or '' }*",
+             f"Reseller: {d.get('employeeName') or ''}\nReseller নম্বর: {d.get('employeePhone') or ''}", "",
              "Customer:",
              f"```{d.get('customerName') or ''}```",
              f"```{d.get('customerPhone') or ''}```",
@@ -370,9 +363,13 @@ def notify_order():
               f"Grand total: ৳{d.get('grandTotal') or 0}",
               f"Due: ৳{d.get('dueAmount') or 0} ({d.get('paymentMethod') or 'COD'})"]
     ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
-    for part in [d.get('customerName'), d.get('customerPhone'), d.get('customerAddress')]:
-        if part:
-            send_message(OWNER_WHATSAPP, str(part))
+    for it in items:
+        img = str(it.get("imageUrl") or "")
+        if img.startswith("/"):
+            img = SITE_API_URL + img
+        if img.startswith("http"):
+            send_image_url(OWNER_WHATSAPP, img,
+                           f"{it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''})")
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
 
 @app.route("/notify-money", methods=["POST"])
