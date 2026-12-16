@@ -1346,7 +1346,8 @@ def find_product_reply(text, has_image=False, image_bytes=None,
 from faq import (REGISTER_LINK as _REG, DOWNLOAD_LINK as _DL,
                  GUIDE_LINK as _GUIDE, TAWZOON_SITE as _SITE,
                  LOGIN_LINK as _LOGIN, DASHBOARD_LINK as _DASH,
-                 ORDERS_LINK as _ORDERS, CART_LINK as _CART)
+                 ORDERS_LINK as _ORDERS, CART_LINK as _CART,
+                 PAGE_LINK as _PAGE)
 _INTENT_LINKS = {
     "registration_help": [_REG, _GUIDE], "download_help": [_DL],
     "app_help": [_GUIDE], "marketing": [_DASH],
@@ -1403,11 +1404,19 @@ def _work_link_ask(text, context=""):
             "link chai", "লিংক দেন", "লিংক দিন", "লিংকটা দিন",
             "লিংক চাই", "website link", "page link", "group link",
             "app link", "grup", "ওয়েবসাইট লিংক", "পেজ লিংক",
-            "গ্রুপ লিংক")):
+            "গ্রুপ লিংক", "kivabe korbo", "কিভাবে করবো", "কীভাবে করব",
+            "kivabe kaj", "কিভাবে কাজ", "comment korsilen",
+            "কমেন্ট করছিলেন", "knock disilen", "নক দিছিলেন", "income korte",
+            "ইনকাম করতে", "kaj korte", "কাজ করতে")):
         return True
     ctx = (context or "").lower()
     reselling_ctx = any(w in ctx for w in (
         "রিসেলিং", "reselling", "reseller", "কাজ শুরু"))
+    if reselling_ctx and any(w in low for w in (
+            "bujhtesi na", "bujtechi na", "বুঝতেছি না",
+            "bujhte parsi na", "বুঝতে পারছি না", "kothay ki",
+            "কোথায় কি", "kivabe", "কিভাবে")):
+        return True
     if low.strip(" .!?") in ("hae", "ha", "hya", "ji", "হ্যাঁ",
             "জি", "yes", "ok", "accha", "আচ্ছা") and reselling_ctx:
         return True
@@ -1442,7 +1451,46 @@ def _with_links(reply, intent, text="", context=""):
             or any(w in (context or "").lower() for w in
                    ("download", "register", "kaj", "কাজ"))):
         return reply + "\n\n" + LINKS_BLOCK
+    # Specific link ask = that link, straight, no ghuiye-pechiye
+    # (Sha Ali 16 Dec): page->page, website->website,
+    # download->download, register->register, guide->guide.
+    # In a reselling conversation the 3 work links follow too,
+    # so the customer never has to ask again.
+    _ctx_low = (context or "").lower()
+    _reselling_ctx = any(w in _ctx_low for w in (
+        "রিসেলিং", "reselling", "reseller", "কাজ শুরু", "kaj"))
+    _specific = None
+    if any(w in low for w in ("home page", "হোম পেজ")):
+        _specific = None
+    elif any(w in low for w in ("page link", "group link", "grup",
+            "পেজ লিংক", "গ্রুপ লিংক", "facebook page",
+            "ফেসবুক পেজ")):
+        _specific = ("আমাদের ফেসবুক পেজ:", _PAGE)
+    elif any(w in low for w in ("website link", "ওয়েবসাইট লিংক",
+            "site link", "website ta din", "ওয়েবসাইটটা দিন")):
+        _specific = ("আমাদের ওয়েবসাইট:", _SITE)
+    elif any(w in low for w in ("download link", "ডাউনলোড লিংক",
+            "app link", "অ্যাপ লিংক", "app ta din", "অ্যাপটা দিন")):
+        _specific = ("অ্যাপ ডাউনলোড:", _DL)
+    elif any(w in low for w in ("register link", "registration link",
+            "রেজিস্ট্রেশন লিংক", "account link", "অ্যাকাউন্ট লিংক")):
+        _specific = ("অ্যাকাউন্ট তৈরি:", _REG)
+    elif any(w in low for w in ("guide link", "guideline link",
+            "গাইডলাইন লিংক", "গাইড লিংক", "video link",
+            "ভিডিও লিংক", "tutorial link")):
+        _specific = ("গাইড ভিডিও:", _GUIDE)
+    if _specific:
+        out = reply.rstrip() + "\n\n" + _specific[0] + "\n" + _specific[1]
+        if _reselling_ctx:
+            out += "\n\n" + LINKS_BLOCK
+        return out
     if _explicit_join(text) or _work_link_ask(text, context):
+        if any(w in low for w in ("page link", "group link",
+                "grup", "facebook", "পেজ লিংক", "গ্রুপ লিংক",
+                "ফেসবুক")):
+            # Page/group link ask: give the real Facebook Page
+            # link too (Sha Ali 16 Dec: page link was missing).
+            reply += "\n\nআমাদের ফেসবুক পেজ:\n" + _PAGE
         if intent == "products_work":
             reply += "\n\nসব প্রোডাক্ট এখানে দেখতে পারবেন:\n" + _SITE
         return reply + "\n\n" + LINKS_BLOCK
