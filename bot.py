@@ -345,13 +345,20 @@ def notify_order():
         return "Forbidden", 403
     d = request.get_json(silent=True) or {}
     items = d.get("items") or []
+    addr = str(d.get('customerAddress') or '')
+    m = re.match(r'জেলা:\s*(.*?),\s*থানা:\s*(.*?),\s*ঠিকানা:\s*(.*)', addr)
+    if m:
+        addr_lines = [f"জেলা: *{m.group(1)}*", f"থানা: *{m.group(2)}*",
+                      f"```{m.group(1)}, {m.group(2)}```",
+                      f"ঠিকানা: {m.group(3)}"]
+    else:
+        addr_lines = [f"*{addr}*"]
     lines = ["*🛒 নতুন order আসছে!*", "",
              f"*Order Code: {d.get('orderCode') or '' }*",
-             f"Reseller: {d.get('employeeName') or ''}\nReseller নম্বর: {d.get('employeePhone') or ''}", "",
+             f"Reseller: *{d.get('employeeName') or ''}*\nReseller নম্বর: {d.get('employeePhone') or ''}", "",
              "Customer:",
              f"```{d.get('customerName') or ''}```",
-             f"```{d.get('customerPhone') or ''}```",
-             f"*{d.get('customerAddress') or ''}*", "",
+             f"```{d.get('customerPhone') or ''}```"] + addr_lines + ["",
              f"Product: {len(items)} টা"]
     for it in items:
         qty = it.get('quantity') or 1
