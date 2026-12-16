@@ -152,6 +152,7 @@ def manual_pause_seconds():
 HANDOFF_PAUSE_SECONDS = handoff_pause_seconds()
 MANUAL_PAUSE_SECONDS = manual_pause_seconds()
 HUMAN_HANDOFF_PAUSED = {}  # wa_id -> expiry
+NOTICE_REPLY_COUNTS = {}  # (sender, date) -> notice replies sent
 ANNOYANCE_WINDOW_SECONDS = 600
 ANNOYANCE_EVENTS = {}  # wa_id -> [(at, score)] strong annoyance
 LINKS_SENT = set()
@@ -702,6 +703,10 @@ def _manual_paused(sender, now=None):
 
 
 def handle_message(message, profile_name="", contact_wa_id=None):
+    if os.environ.get("BOT_PAUSED", "").strip().lower() in ("1", "true", "yes"):
+        already_seen(message.get("id"))
+        print("BOT_PAUSED: automatic replies stopped by owner order.", flush=True)
+        return
     sender = _resolve_sender(message, contact_wa_id)
     if sender and not _sender_recipient(sender):
         # Username only, no phone/BSUID: Meta has no way to
@@ -714,6 +719,26 @@ def handle_message(message, profile_name="", contact_wa_id=None):
         already_seen(message.get("id"))
         print("Stale message ignored — no out-of-sequence "
               "reply.", flush=True)
+        return
+    if os.environ.get("NOTICE_MODE", "").strip().lower() in ("1", "true", "yes"):
+        # Owner order 16 Dec 2026: notice-only mode. Max 2 replies
+        # per chat today, then no reply. Old bot logic stays below,
+        # untouched; turn NOTICE_MODE off to restore it.
+        import datetime as _dt
+        _today = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=6))).strftime("%Y-%m-%d")
+        _key = (sender, _today)
+        _count = NOTICE_REPLY_COUNTS.get(_key, 0)
+        already_seen(message.get("id"))
+        if _count >= 2:
+            print("NOTICE_MODE: 2 replies already sent today, no reply.", flush=True)
+            return
+        NOTICE_REPLY_COUNTS[_key] = _count + 1
+        send_message(_sender_recipient(sender),
+            "দুঃখিত, আমাদের website-এ technical সমস্যার কারণে server "
+            "কিছুক্ষণের জন্য down আছে। আপনি আমাদের এই channel-এ add "
+            "হয়ে থাকেন, পরবর্তী নোটিশ এখানেই জানিয়ে দেওয়া হবে: "
+            "https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C")
+        print(f"NOTICE_MODE: notice reply {_count + 1}/2 sent.", flush=True)
         return
     # Handoff pause gates EVERYTHING in this chat (text, voice,
     # product picture, follow-up) before any registration/wait,

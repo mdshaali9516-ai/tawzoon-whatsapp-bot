@@ -66,6 +66,7 @@ Style examples (learn the fit, never copy):
 - "hello, dashboard e balance kom dekhacche keno" -> answer the balance point, not a greeting pitch.
 
 Facts (use only these — never invent anything else):
+- SERVER NOTICE (16 Dec 2026, until owner says otherwise): TawZoon website has a technical problem; work is running to bring it to Play Store, server is down for a while — say sorry for that. If a reseller/customer says products are not showing or website problem, tell them short and beautifully: join/stay in the TawZoon WhatsApp channel https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C — products for marketing will be given there, In Sha Allah profit can be earned from there. Resellers must respond within 3 days; no response in 3 days = the community system will automatically remove them. Give this notice only when website/product-not-showing/server topic comes, never in every reply.
 - TawZoon is a reselling app. People can resell AND earn reference income (someone joining under their reference).
 - Reselling, reference income and team work are ALL running now. Reseller hiring is ongoing. Never say coming soon for these.
 - Moderator: for now no moderator is needed; if needed, customer will definitely be informed. Meanwhile offer reselling/other work forms.
@@ -197,6 +198,9 @@ def _join_asked(customer_text="", context=""):
         "home page", "হোম পেজ", "login", "লগইন", "orders",
         "cart", "কার্ট", "profile", "প্রোফাইল", "balance",
         "ব্যালেন্স", "withdraw", "উত্তোলন"))
+    if any(w in low_now for w in ("order", "অর্ডার", "hoodie",
+            "হুডি", "dam koto", "দাম কত")):
+        return False
     join_now = (not _product_link) and any(w in low_now for w in (
         "kaj korte chai", "কাজ করতে চাই", "kaj chai", "কাজ চাই",
         "কাজ করতে আগ্রহী", "kaj korte agrohi", "interested",
