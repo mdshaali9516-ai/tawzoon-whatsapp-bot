@@ -327,14 +327,40 @@ def notify_registration():
     data = request.get_json(silent=True) or {}
     name = str(data.get("name") or "").strip()
     phone = re.sub(r"\D", "", str(data.get("phone") or ""))
+    district = str(data.get("district") or "").strip()
+    thana = str(data.get("thana") or "").strip()
+    reference = str(data.get("reference") or "").strip()
+    referral_owner = str(data.get("referralOwnerName") or "").strip()
     if not name or len(phone) != 11:
         return "Bad request", 400
     _PENDING_REGISTRATIONS[:] = [
         p for p in _PENDING_REGISTRATIONS if p["phone"] != phone]
     _PENDING_REGISTRATIONS.append({"name": name, "phone": phone})
+    # Reference line: show whoever/code they came through. Official
+    # code, a reseller's name + code, an unknown code, or direct.
+    if reference.upper() == "TAWZOON9516" or "অফিসিয়াল" in referral_owner \
+            or "অফিসিয়াল" in referral_owner:
+        ref_text = "অফিসিয়াল (TAWZOON9516)"
+    elif reference and referral_owner and "সাধারণ" not in referral_owner \
+            and "কোড ছাড়া" not in referral_owner \
+            and "কোড ছাড়া" not in referral_owner:
+        ref_text = f"{referral_owner} ({reference})"
+    elif reference:
+        ref_text = reference
+    elif referral_owner and "সাধারণ" not in referral_owner \
+            and "কোড ছাড়া" not in referral_owner \
+            and "কোড ছাড়া" not in referral_owner:
+        ref_text = referral_owner
+    else:
+        ref_text = "অফিসিয়াল/সরাসরি"
     ok = send_message(OWNER_WHATSAPP,
         "🆕 নতুন reseller account খুলছে!\n"
-        f"নাম: {name}\nনম্বর: {phone}\n\n"
+        f"নাম: *{name}*\n"
+        f"মোবাইল: {phone}\n"
+        f"জেলা: *{district or '—'}*\n"
+        f"থানা: *{thana or '—'}*\n"
+        f"রেফারেন্স: *{ref_text}*\n"
+        f"Admin-এ reseller দেখুন: {SITE_API_URL}/r/{phone}\n\n"
         "Approve করতে শুধু reply দিন:\naccept")
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
 
@@ -355,7 +381,7 @@ def notify_order():
         addr_lines = [f"*{addr}*"]
     lines = ["*🛒 নতুন order আসছে!*", "",
              f"*Order Code: {d.get('orderCode') or ''}*",
-             f"Admin-এ order দেখুন: {SITE_API_URL}/?order={d.get('orderCode') or ''}#admin",
+             f"Admin-এ order দেখুন: {SITE_API_URL}/o/{d.get('orderCode') or ''}",
              f"Reseller: *{d.get('employeeName') or ''}*\nReseller নম্বর: {d.get('employeePhone') or ''}", "",
              "Customer:",
              f"```{d.get('customerName') or ''}```",
@@ -371,14 +397,37 @@ def notify_order():
               f"Grand total: ৳{d.get('grandTotal') or 0}",
               f"Due: ৳{d.get('dueAmount') or 0} ({d.get('paymentMethod') or 'COD'})"]
     ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
-    for it in items:
-        img = str(it.get("imageUrl") or "")
-        if img.startswith("/"):
-            img = SITE_API_URL + img
-        if img.startswith("http"):
-            send_image_url(OWNER_WHATSAPP, img,
-                           f"{it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''})")
-    return ("OK" if ok else "Send failed"), (200 if ok else 502)
+    if ok:
+        print(f"[notify-order] free-form sent for {d.get('orderCode') or ''}")
+        for it in items:
+            img = str(it.get("imageUrl") or "")
+            if img.startswith("/"):
+                img = SITE_API_URL + img
+            if img.startswith("http"):
+                send_image_url(OWNER_WHATSAPP, img,
+                               f"{it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''})")
+        return "OK", 200
+    # Free-form refused (e.g. outside Meta's 24h window): fall back to
+    # the approved Utility template so the owner still gets the order
+    # alert whether or not he messaged the business number recently.
+    # Template tawzoon_order_alert (bn): {{1}} order code,
+    # {{2}} total/COD text, {{3}} admin link.
+    print(f"[notify-order] free-form FAILED for {d.get('orderCode') or ''}; "
+          "trying template tawzoon_order_alert")
+    total_text = (f"Grand total ৳{d.get('grandTotal') or 0}, "
+                  f"Due ৳{d.get('dueAmount') or 0} "
+                  f"({d.get('paymentMethod') or 'COD'})")
+    admin_link = f"{SITE_API_URL}/o/{d.get('orderCode') or ''}"
+    tok = send_template(OWNER_WHATSAPP, "tawzoon_order_alert", "bn",
+                        [d.get('orderCode') or '', total_text, admin_link])
+    if tok:
+        print(f"[notify-order] template fallback sent for "
+              f"{d.get('orderCode') or ''} (picture skipped: "
+              "outside free-form window)")
+        return "OK (template fallback)", 200
+    print(f"[notify-order] template fallback FAILED for "
+          f"{d.get('orderCode') or ''}")
+    return "Send failed (free-form and template)", 502
 
 @app.route("/notify-money", methods=["POST"])
 def notify_money():
@@ -391,6 +440,11 @@ def notify_money():
     lines = [str(d.get("title") or "💰 Money request"), ""]
     for k, v in (d.get("fields") or {}).items():
         lines.append(f"{k}: {v}")
+    _rid = str(d.get("requestId") or "").strip()
+    _rtype = str(d.get("requestType") or "").strip()
+    if _rid and _rtype in ("load", "withdraw"):
+        _short = "l" if _rtype == "load" else "w"
+        lines.append(f"Admin-এ দেখুন: {SITE_API_URL}/{_short}/{_rid}")
     ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
     if img.startswith("http"):
         send_image_url(OWNER_WHATSAPP, img, "")
