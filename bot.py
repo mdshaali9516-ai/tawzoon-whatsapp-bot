@@ -9,6 +9,7 @@
 # ============================================================
 import hashlib
 import hmac
+import json
 import os
 import re
 import sys
@@ -196,6 +197,15 @@ def already_seen(mid):
     return False
 
 
+def _seen_before(mid):
+    """Peek only: True if this webhook message id was already
+    handled (Meta retry), without marking it seen."""
+    if not mid:
+        return False
+    with _SEEN_LOCK:
+        return str(mid) in _SEEN_SET
+
+
 
 # --- WhatsApp username / BSUID identity ---
 # Username customers may arrive with NO phone number:
@@ -306,12 +316,77 @@ def home():
 # -> bot approves via site internal API -> welcome to reseller.
 OWNER_WHATSAPP = os.getenv("OWNER_WHATSAPP", "8801722439516")
 # Pending registrations notified to owner, oldest first. Plain
-# "accept"/"approve" approves the most recent (last) one.
+# "ok"/"accept"/"approve" approves the most recent (last) one;
+# "ok 01XXXXXXXXX" approves that exact account even after a
+# bot restart/redeploy lost the pending list.
 _PENDING_REGISTRATIONS = []
 _PENDING_WELCOME = {}
+_PENDING_FILE = os.getenv(
+    "PENDING_REGISTRATIONS_FILE",
+    os.path.join(tempfile.gettempdir(),
+                 "tawzoon-whatsapp-pending-registrations.json"))
 APPROVAL_SECRET = os.getenv("APPROVAL_SECRET", "")
 SITE_API_URL = os.getenv(
-    "SITE_API_URL", "https://tawzoon-app-backup.ai.studio").rstrip("/")
+    "SITE_API_URL", "https://tawzoon.ai.studio").rstrip("/")
+# Live site moved to tawzoon.ai.studio (19 Dec 2026). An old
+# Railway SITE_API_URL pointing at the backup domain would
+# approve on the wrong site / fail, so normalise that exact
+# old host to the live one. Any other explicit URL is kept.
+if SITE_API_URL in ("https://tawzoon-app-backup.ai.studio",
+                    "http://tawzoon-app-backup.ai.studio"):
+    SITE_API_URL = "https://tawzoon.ai.studio"
+# Any backup-domain link inside a site payload is rewritten to
+# the live domain before it reaches WhatsApp (20 Dec tests:
+# order/reseller/withdraw/topup links all showed backup).
+def _live_link(text):
+    return str(text or "").replace(
+        "https://tawzoon-app-backup.ai.studio",
+        "https://tawzoon.ai.studio").replace(
+        "http://tawzoon-app-backup.ai.studio",
+        "https://tawzoon.ai.studio")
+
+
+def _dhaka_now():
+    import datetime as _dt
+    return _dt.datetime.now(
+        _dt.timezone(_dt.timedelta(hours=6))).strftime(
+            "%d-%m-%Y %I:%M %p")
+
+
+def _num(value, default=0):
+    try:
+        return float(str(value).replace(",", "").replace("৳", ""))
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _money(value):
+    n = _num(value)
+    return str(int(n)) if n == int(n) else f"{n:.2f}"
+
+
+def _save_pending_registrations():
+    try:
+        with open(_PENDING_FILE, "w", encoding="utf-8") as fh:
+            json.dump(_PENDING_REGISTRATIONS, fh)
+    except OSError:
+        pass  # best-effort; "ok <phone>" still works without it
+
+
+def _load_pending_registrations():
+    try:
+        with open(_PENDING_FILE, encoding="utf-8") as fh:
+            rows = json.load(fh)
+    except (OSError, ValueError):
+        return
+    for row in rows if isinstance(rows, list) else []:
+        phone = re.sub(r"\D", "", str((row or {}).get("phone") or ""))
+        if len(phone) == 11 and phone.startswith("01"):
+            _PENDING_REGISTRATIONS.append(
+                {"name": str(row.get("name") or ""), "phone": phone})
+
+
+_load_pending_registrations()
 CHANNEL_LINK = "https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C"
 
 
@@ -329,6 +404,7 @@ def notify_registration():
     phone = re.sub(r"\D", "", str(data.get("phone") or ""))
     district = str(data.get("district") or "").strip()
     thana = str(data.get("thana") or "").strip()
+    email = str(data.get("email") or "").strip()
     reference = str(data.get("reference") or "").strip()
     referral_owner = str(data.get("referralOwnerName") or "").strip()
     if not name or len(phone) != 11:
@@ -336,6 +412,7 @@ def notify_registration():
     _PENDING_REGISTRATIONS[:] = [
         p for p in _PENDING_REGISTRATIONS if p["phone"] != phone]
     _PENDING_REGISTRATIONS.append({"name": name, "phone": phone})
+    _save_pending_registrations()
     # Reference line: show whoever/code they came through. Official
     # code, a reseller's name + code, an unknown code, or direct.
     if reference.upper() == "TAWZOON9516" or "অফিসিয়াল" in referral_owner \
@@ -354,14 +431,18 @@ def notify_registration():
     else:
         ref_text = "অফিসিয়াল/সরাসরি"
     ok = send_message(OWNER_WHATSAPP,
-        "🆕 নতুন reseller account খুলছে!\n"
+        "🆕 নতুন রিসেলার অ্যাকাউন্ট খুলছে!\n"
         f"নাম: *{name}*\n"
         f"মোবাইল: {phone}\n"
-        f"জেলা: *{district or '—'}*\n"
+        + (f"ইমেইল: {email}\n" if email else "")
+        + f"জেলা: *{district or '—'}*\n"
         f"থানা: *{thana or '—'}*\n"
         f"রেফারেন্স: *{ref_text}*\n"
-        f"Admin-এ reseller দেখুন: {SITE_API_URL}/r/{phone}\n\n"
-        "Approve করতে শুধু reply দিন:\naccept")
+        f"সময়: {_dhaka_now()} (ঢাকা)\n"
+        f"অ্যাডমিনে রিসেলার দেখুন: {SITE_API_URL}/r/{phone}\n\n"
+        "অনুমোদন করতে নম্বরসহ লিখুন:\n"
+        f"accept {phone}\n"
+        "(শুধু ok লিখলেও সবশেষেরটাই অনুমোদন হবে)")
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
 
 
@@ -370,63 +451,91 @@ def notify_order():
     if not _approval_secret_ok(request):
         return "Forbidden", 403
     d = request.get_json(silent=True) or {}
-    items = d.get("items") or []
-    addr = str(d.get('customerAddress') or '')
+    items = d.get("items") or d.get("products") or []
+    if isinstance(items, dict):
+        items = list(items.values())
+    # Recompute from items: site payload totals were wrong in
+    # 20 Dec tests (delivery 0, total of 1 item only).
+    items_total = sum(_num(it.get("quantity") or 1) *
+                      _num(it.get("unitPrice") or it.get("price") or 0)
+                      for it in items if isinstance(it, dict))
+    products_total = _num(d.get("productsTotal") or d.get("productTotal"))
+    if items_total and abs(items_total - products_total) > 0.5:
+        products_total = items_total
+    delivery = _num(d.get("deliveryCharge") or d.get("delivery"))
+    grand = _num(d.get("grandTotal") or d.get("total"))
+    if products_total and grand > products_total and not delivery:
+        delivery = grand - products_total
+    if products_total and delivery:
+        grand = products_total + delivery
+    elif not grand:
+        grand = products_total + delivery
+    due = _num(d.get("dueAmount") or d.get("due"), grand)
+    _advance = _num(d.get("advancePaid") or d.get("advance") or
+                    d.get("paidAmount"))
+    if not due or (abs(due - (grand - _advance)) > 0.5):
+        due = grand - _advance
+    addr = str(d.get('customerAddress') or d.get('address') or '')
+    district = str(d.get('district') or d.get('customerDistrict') or '')
+    thana = str(d.get('thana') or d.get('customerThana') or '')
     m = re.match(r'জেলা:\s*(.*?),\s*থানা:\s*(.*?),\s*ঠিকানা:\s*(.*)', addr)
     if m:
-        addr_lines = [f"জেলা: *{m.group(1)}*", f"থানা: *{m.group(2)}*",
-                      f"```{m.group(1)}, {m.group(2)}```",
-                      f"ঠিকানা: {m.group(3)}"]
-    else:
-        addr_lines = [f"*{addr}*"]
-    lines = ["*🛒 নতুন order আসছে!*", "",
-             f"*Order Code: {d.get('orderCode') or ''}*",
-             f"Admin-এ order দেখুন: {SITE_API_URL}/o/{d.get('orderCode') or ''}",
-             f"Reseller: *{d.get('employeeName') or ''}*\nReseller নম্বর: {d.get('employeePhone') or ''}", "",
-             "Customer:",
+        district = district or m.group(1)
+        thana = thana or m.group(2)
+        addr = m.group(3)
+    addr_lines = []
+    if district:
+        addr_lines.append(f"জেলা: *{district}*")
+    if thana:
+        addr_lines.append(f"থানা: *{thana}*")
+    if addr:
+        addr_lines.append(f"ঠিকানা: {addr}")
+    note = str(d.get('note') or d.get('notes') or
+               d.get('customerNote') or '').strip()
+    lines = ["*🛒 নতুন অর্ডার আসছে!*", "",
+             f"*অর্ডার কোড: {d.get('orderCode') or ''}*",
+             f"অ্যাডমিনে অর্ডার দেখুন: {SITE_API_URL}/o/{d.get('orderCode') or ''}",
+             f"সময়: {_dhaka_now()} (ঢাকা)",
+             f"রিসেলার: *{d.get('employeeName') or ''}*\nরিসেলার নম্বর: {d.get('employeePhone') or ''}", "",
+             "ক্রেতা:",
              f"```{d.get('customerName') or ''}```",
              f"```{d.get('customerPhone') or ''}```"] + addr_lines + ["",
-             f"Product: {len(items)} টা"]
+             f"পণ্য: {len(items)} টা"]
     for it in items:
-        qty = it.get('quantity') or 1
-        price = it.get('unitPrice') or 0
-        lines.append(f"• {it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''}) "
-                     f"Size: {it.get('size') or '-'} × {qty} = ৳{qty*price}")
-    lines += ["", f"Product total: ৳{d.get('productsTotal') or 0}",
-              f"Delivery: ৳{d.get('deliveryCharge') or 0}",
-              f"Grand total: ৳{d.get('grandTotal') or 0}",
-              f"Due: ৳{d.get('dueAmount') or 0} ({d.get('paymentMethod') or 'COD'})"]
-    ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
+        if not isinstance(it, dict):
+            continue
+        qty = _num(it.get('quantity') or 1)
+        price = _num(it.get('unitPrice') or it.get('price') or 0)
+        lines.append(f"• {it.get('productName') or it.get('name') or 'পণ্য'} ({it.get('productCode') or it.get('sku') or ''}) "
+                     f"সাইজ: {it.get('size') or '-'} × {_money(qty)} = ৳{_money(qty*price)}")
+    lines += ["", f"পণ্যের মোট: ৳{_money(products_total)}",
+              f"ডেলিভারি চার্জ: ৳{_money(delivery)}",
+              f"*সর্বমোট: ৳{_money(grand)}*",
+              f"বাকি: ৳{_money(due)} ({d.get('paymentMethod') or 'COD'})"]
+    if note:
+        lines.append(f"নোট: {note}")
+    ok = send_message(OWNER_WHATSAPP, _live_link("\n".join(lines)))
     if ok:
         print(f"[notify-order] free-form sent for {d.get('orderCode') or ''}")
         for it in items:
-            img = str(it.get("imageUrl") or "")
+            if not isinstance(it, dict):
+                continue
+            img = _live_link(str(it.get("imageUrl") or it.get("image") or ""))
             if img.startswith("/"):
                 img = SITE_API_URL + img
             if img.startswith("http"):
                 send_image_url(OWNER_WHATSAPP, img,
-                               f"{it.get('productName') or 'পণ্য'} ({it.get('productCode') or ''})")
+                               f"{it.get('productName') or it.get('name') or 'পণ্য'} ({it.get('productCode') or it.get('sku') or ''})")
         return "OK", 200
-    # Free-form refused (e.g. outside Meta's 24h window): fall back to
-    # the approved Utility template so the owner still gets the order
-    # alert whether or not he messaged the business number recently.
-    # Template tawzoon_order_alert (bn): {{1}} order code,
-    # {{2}} total/COD text, {{3}} admin link.
     print(f"[notify-order] free-form FAILED for {d.get('orderCode') or ''}; "
           "trying template tawzoon_order_alert")
-    total_text = (f"Grand total ৳{d.get('grandTotal') or 0}, "
-                  f"Due ৳{d.get('dueAmount') or 0} "
+    total_text = (f"সর্বমোট ৳{_money(grand)}, বাকি ৳{_money(due)} "
                   f"({d.get('paymentMethod') or 'COD'})")
     admin_link = f"{SITE_API_URL}/o/{d.get('orderCode') or ''}"
     tok = send_template(OWNER_WHATSAPP, "tawzoon_order_alert", "bn",
                         [d.get('orderCode') or '', total_text, admin_link])
     if tok:
-        print(f"[notify-order] template fallback sent for "
-              f"{d.get('orderCode') or ''} (picture skipped: "
-              "outside free-form window)")
         return "OK (template fallback)", 200
-    print(f"[notify-order] template fallback FAILED for "
-          f"{d.get('orderCode') or ''}")
     return "Send failed (free-form and template)", 502
 
 @app.route("/notify-money", methods=["POST"])
@@ -434,44 +543,88 @@ def notify_money():
     if not _approval_secret_ok(request):
         return "Forbidden", 403
     d = request.get_json(silent=True) or {}
-    img = str(d.get("screenshotUrl") or "")
+    img = _live_link(str(d.get("screenshotUrl") or d.get("screenshot") or ""))
     if img.startswith("/"):
         img = SITE_API_URL + img
-    lines = [str(d.get("title") or "💰 Money request"), ""]
-    for k, v in (d.get("fields") or {}).items():
-        lines.append(f"{k}: {v}")
-    _rid = str(d.get("requestId") or "").strip()
-    _rtype = str(d.get("requestType") or "").strip()
-    if _rid and _rtype in ("load", "withdraw"):
-        _short = "l" if _rtype == "load" else "w"
-        lines.append(f"Admin-এ দেখুন: {SITE_API_URL}/{_short}/{_rid}")
-    ok = send_message(OWNER_WHATSAPP, "\n".join(lines))
+    fields = dict(d.get("fields") or {})
+    _rid = str(d.get("requestId") or d.get("id") or "").strip()
+    _rtype = str(d.get("requestType") or d.get("type") or "").strip()
+    # Fill gaps site payload left out in 20 Dec tests.
+    def _pick(*keys):
+        for k in keys:
+            if d.get(k) not in (None, ""):
+                return d.get(k)
+            if fields.get(k) not in (None, ""):
+                return fields.get(k)
+        return ""
+    amount = _pick("amount", "Amount", "পরিমাণ")
+    fee = _pick("fee", "Fee", "charge", "চার্জ")
+    net = _pick("netAmount", "net", "netPayable", "Net", "নেট")
+    if amount != "" and fee != "" and net == "":
+        net = _money(_num(amount) - _num(fee))
+    extra = []
+    if _rid:
+        extra.append(f"রিকোয়েস্ট আইডি: {_rid}")
+    extra.append(f"অবস্থা: {_pick('status','Status') or 'পেন্ডিং'}")
+    _mtype = _pick("transactionType", "accountType", "typeLabel",
+                   "methodType", "ধরন")
+    if _mtype and _mtype not in (_rtype,):
+        extra.append(f"ধরন: {_mtype}")
+    if fee != "":
+        extra.append(f"চার্জ: ৳{_money(fee)}")
+    if net != "":
+        extra.append(f"নেট পাবেন: ৳{_money(net)}")
+    _note = _pick("note", "notes", "নোট")
+    if _note:
+        extra.append(f"নোট: {_note}")
+    if _rtype in ("load", "topup"):
+        extra.append("স্ক্রিনশট: " + ("আছে" if img.startswith("http")
+                                      else "নাই ⚠️"))
+    title = _live_link(str(d.get("title") or "💰 টাকার রিকোয়েস্ট"))
+    lines = [title, f"সময়: {_dhaka_now()} (ঢাকা)", ""]
+    for k, v in fields.items():
+        lines.append(_live_link(f"{k}: {v}"))
+    for line in extra:
+        if not any(line.split(":")[0] in x for x in lines):
+            lines.append(line)
+    if _rid and _rtype in ("load", "topup", "withdraw"):
+        _short = "l" if _rtype in ("load", "topup") else "w"
+        lines.append(f"অ্যাডমিনে দেখুন: {SITE_API_URL}/{_short}/{_rid}")
+    ok = send_message(OWNER_WHATSAPP, _live_link("\n".join(lines)))
     if img.startswith("http"):
-        send_image_url(OWNER_WHATSAPP, img, "")
+        send_image_url(OWNER_WHATSAPP, img, "স্ক্রিনশট")
     for part in (d.get("copy") or []):
         if part:
-            send_message(OWNER_WHATSAPP, str(part))
+            send_message(OWNER_WHATSAPP, _live_link(str(part)))
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
-
 
 def _handle_owner_accept(sender, text):
     """True if this was an owner accept command (handled)."""
     digits = re.sub(r"\D", "", str(sender or ""))
     if digits != OWNER_WHATSAPP:
         return False
-    m = re.fullmatch(r"(?:accept|approve|ok|okay)(?:\s+(01\d{9}))?",
-                     (text or "").strip(), re.IGNORECASE)
+    m = re.fullmatch(
+        r"(?:accept|approve|ok|okay)"
+        r"(?:\s+(?:koro|korun|করো|করুন))?"
+        r"(?:\s+(\+?8801\d{9}|01\d{9}))?[.!।]*",
+        (text or "").strip(), re.IGNORECASE)
     if not m:
         return False
     if m.group(1):
-        phone = m.group(1)
+        _digits = re.sub(r"\D", "", m.group(1))
+        phone = "0" + _digits[3:] if _digits.startswith("880") else _digits
     elif _PENDING_REGISTRATIONS:
         phone = _PENDING_REGISTRATIONS[-1]["phone"]
     else:
         send_message(OWNER_WHATSAPP,
-            "এখন কোনো নতুন pending reseller account নাই। "
-            "নতুন account খুললে এখানে notify আসবে, তখন শুধু "
-            "accept লিখলেই approve হয়ে যাবে।")
+            "Bot-এর কাছে এখন কোনো pending reseller-এর তালিকা নাই "
+            "(restart হলে তালিকা হারাতে পারে)। নির্দিষ্ট account "
+            "approve করতে নম্বরসহ লিখুন, যেমন: ok 01XXXXXXXXX")
+        return True
+    if not APPROVAL_SECRET:
+        send_message(OWNER_WHATSAPP,
+            f"⚠️ {phone} approve হয় নাই। Bot-এর APPROVAL_SECRET "
+            "setting নাই, তাই site-কে বলা যাচ্ছে না।")
         return True
     try:
         r = requests.post(
@@ -491,7 +644,12 @@ def _handle_owner_accept(sender, text):
         return True
     _PENDING_REGISTRATIONS[:] = [
         p for p in _PENDING_REGISTRATIONS if p["phone"] != phone]
+    _save_pending_registrations()
     name = data.get("name") or ""
+    if data.get("alreadyApproved"):
+        send_message(OWNER_WHATSAPP,
+            f"✅ {name} ({phone}) আগেই approve করা আছে।")
+        return True
     _welcome_ok = send_template("880" + phone[1:], "tawzoon_welcome", "bn", [name or "ভাই"])
     if not _welcome_ok:
         _welcome_ok = send_message("880" + phone[1:],
@@ -939,10 +1097,6 @@ def _manual_paused(sender, now=None):
 
 
 def handle_message(message, profile_name="", contact_wa_id=None):
-    if os.environ.get("BOT_PAUSED", "").strip().lower() in ("1", "true", "yes"):
-        already_seen(message.get("id"))
-        print("BOT_PAUSED: automatic replies stopped by owner order.", flush=True)
-        return
     sender = _resolve_sender(message, contact_wa_id)
     if sender and not _sender_recipient(sender):
         # Username only, no phone/BSUID: Meta has no way to
@@ -956,8 +1110,19 @@ def handle_message(message, profile_name="", contact_wa_id=None):
         print("Stale message ignored — no out-of-sequence "
               "reply.", flush=True)
         return
+    # Owner order 19 Dec 2026: customer replies stay OFF while
+    # BOT_PAUSED, but the owner's own WhatsApp "ok"/accept for a
+    # new reseller account must still work.
+    if _seen_before(message.get("id")):
+        print("Duplicate webhook ignored — owner ok must not "
+              "approve a second account.", flush=True)
+        return
     if _handle_owner_accept(sender, extract_text(message)):
         already_seen(message.get("id"))
+        return
+    if os.environ.get("BOT_PAUSED", "").strip().lower() in ("1", "true", "yes"):
+        already_seen(message.get("id"))
+        print("BOT_PAUSED: automatic replies stopped by owner order.", flush=True)
         return
     if os.environ.get("NOTICE_MODE", "").strip().lower() in ("1", "true", "yes"):
         # Owner order 16 Dec 2026: notice-only mode. Max 2 replies
