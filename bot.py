@@ -581,7 +581,7 @@ def notify_money():
         extra.append("স্ক্রিনশট: " + ("আছে" if img.startswith("http")
                                       else "নাই ⚠️"))
     _is_load = _rtype in ("load", "topup")
-    title = "💰 নতুন টাকা load request আসছে!" if _is_load else "💸 নতুন withdraw request আসছে!"
+    title = "💰 *নতুন টাকা load request আসছে!*" if _is_load else "💸 *নতুন withdraw request আসছে!*"
     _rname = _pick("resellerName", "name", "Reseller", "রিসেলার")
     _rphone = _pick("resellerPhone", "resellerNumber", "Reseller নম্বর", "phone", "mobile", "নম্বর")
     _method = _pick("method", "Method", "মেথড")
@@ -589,11 +589,11 @@ def notify_money():
     _trxid = _pick("trxId", "transactionId", "TrxID")
     lines = [title, ""]
     if _rname:
-        lines.append(f"Reseller: {_rname}")
+        lines.append(f"Reseller: *{_rname}*")
     if _rphone:
         lines.append(f"Reseller নম্বর: {_rphone}")
     if amount != "":
-        lines.append(f"Amount: ৳{_money(amount)}")
+        lines.append(f"Amount: *৳{_money(amount)}*")
     if _method or _mtype:
         lines.append(f"Method: {_method} {_mtype}".strip())
     if _account:
