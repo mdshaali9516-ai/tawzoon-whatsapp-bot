@@ -485,33 +485,33 @@ def notify_order():
         addr = m.group(3)
     addr_lines = []
     if district:
-        addr_lines.append(f"জেলা: *{district}*")
+        addr_lines.append(f"*জেলা: {district}*")
     if thana:
-        addr_lines.append(f"থানা: *{thana}*")
+        addr_lines.append(f"*থানা: {thana}*\n{district}, {thana}")
     if addr:
         addr_lines.append(f"ঠিকানা: {addr}")
     note = str(d.get('note') or d.get('notes') or
                d.get('customerNote') or '').strip()
-    lines = ["*🛒 নতুন অর্ডার আসছে!*", "",
-             f"*অর্ডার কোড: {d.get('orderCode') or ''}*",
-             f"অ্যাডমিনে অর্ডার দেখুন: {SITE_API_URL}/o/{d.get('orderCode') or ''}",
-             f"সময়: {_dhaka_now()} (ঢাকা)",
-             f"রিসেলার: *{d.get('employeeName') or ''}*\nরিসেলার নম্বর: {d.get('employeePhone') or ''}", "",
-             "ক্রেতা:",
-             f"```{d.get('customerName') or ''}```",
+    lines = ["🛒 *নতুন order আসছে!*", "",
+             f"*Order Code: {d.get('orderCode') or ''}*",
+             f"Admin-এ order দেখুন: {SITE_API_URL}/o/{d.get('orderCode') or ''}",
+             f"Reseller: *{d.get('employeeName') or ''}*",
+             f"Reseller নম্বর: {d.get('employeePhone') or ''}", "",
+             "Customer:",
+             f"{d.get('customerName') or ''}",
              f"```{d.get('customerPhone') or ''}```"] + addr_lines + ["",
-             f"পণ্য: {len(items)} টা"]
+             f"Product: {len(items)} টা"]
     for it in items:
         if not isinstance(it, dict):
             continue
         qty = _num(it.get('quantity') or 1)
         price = _num(it.get('unitPrice') or it.get('price') or 0)
-        lines.append(f"• {it.get('productName') or it.get('name') or 'পণ্য'} ({it.get('productCode') or it.get('sku') or ''}) "
-                     f"সাইজ: {it.get('size') or '-'} × {_money(qty)} = ৳{_money(qty*price)}")
-    lines += ["", f"পণ্যের মোট: ৳{_money(products_total)}",
-              f"ডেলিভারি চার্জ: ৳{_money(delivery)}",
-              f"*সর্বমোট: ৳{_money(grand)}*",
-              f"বাকি: ৳{_money(due)} ({d.get('paymentMethod') or 'COD'})"]
+        lines.append(f"· {it.get('productName') or it.get('name') or 'পণ্য'} ({it.get('productCode') or it.get('sku') or ''}) "
+                     f"Size: {it.get('size') or '-'} × {_money(qty)} = ৳{_money(qty*price)}")
+    lines += ["", f"Product total: ৳{_money(products_total)}",
+              f"Delivery: ৳{_money(delivery)}",
+              f"Grand total: ৳{_money(grand)}",
+              f"Due: ৳{_money(due)} ({d.get('paymentMethod') or 'COD'})"]
     if note:
         lines.append(f"নোট: {note}")
     ok = send_message(OWNER_WHATSAPP, _live_link("\n".join(lines)))
