@@ -580,22 +580,36 @@ def notify_money():
     if _rtype in ("load", "topup"):
         extra.append("স্ক্রিনশট: " + ("আছে" if img.startswith("http")
                                       else "নাই ⚠️"))
-    title = _live_link(str(d.get("title") or "💰 টাকার রিকোয়েস্ট"))
-    lines = [title, f"সময়: {_dhaka_now()} (ঢাকা)", ""]
-    for k, v in fields.items():
-        lines.append(_live_link(f"{k}: {v}"))
-    for line in extra:
-        if not any(line.split(":")[0] in x for x in lines):
-            lines.append(line)
+    _is_load = _rtype in ("load", "topup")
+    title = "💰 টাকা লোড" if _is_load else "💸 টাকা উত্তোলন"
+    _rname = _pick("resellerName", "name", "Reseller", "রিসেলার")
+    _rphone = _pick("resellerPhone", "phone", "mobile", "নম্বর")
+    _method = _pick("method", "Method", "মেথড")
+    _account = _pick("account", "accountNumber", "sender", "অ্যাকাউন্ট")
+    _trxid = _pick("trxId", "transactionId", "TrxID")
+    lines = [title]
+    if _rname or _rphone:
+        lines.append(f"রিসেলার: {_rname} ({_rphone})".strip())
+    if amount != "":
+        lines.append(f"পরিমাণ: ৳{_money(amount)}")
+    if fee != "":
+        lines.append(f"ফি: ৳{_money(fee)}")
+    if net != "":
+        lines.append(f"নেট পাবেন: ৳{_money(net)}")
+    if _method or _mtype:
+        lines.append(f"মেথড: {_method} {_mtype}".strip())
+    if _account:
+        lines.append(f"অ্যাকাউন্ট: {_account}")
+    if _trxid:
+        lines.append(f"TrxID: {_trxid}")
+    if _note:
+        lines.append(f"নোট: {_note}")
     if _rid and _rtype in ("load", "topup", "withdraw"):
         _short = "l" if _rtype in ("load", "topup") else "w"
         lines.append(f"অ্যাডমিনে দেখুন: {SITE_API_URL}/{_short}/{_rid}")
     ok = send_message(OWNER_WHATSAPP, _live_link("\n".join(lines)))
     if img.startswith("http"):
         send_image_url(OWNER_WHATSAPP, img, "স্ক্রিনশট")
-    for part in (d.get("copy") or []):
-        if part:
-            send_message(OWNER_WHATSAPP, _live_link(str(part)))
     return ("OK" if ok else "Send failed"), (200 if ok else 502)
 
 def _handle_owner_accept(sender, text):
