@@ -581,29 +581,25 @@ def notify_money():
         extra.append("স্ক্রিনশট: " + ("আছে" if img.startswith("http")
                                       else "নাই ⚠️"))
     _is_load = _rtype in ("load", "topup")
-    title = "💰 টাকা লোড" if _is_load else "💸 টাকা উত্তোলন"
+    title = "💰 নতুন টাকা load request আসছে!" if _is_load else "💸 নতুন withdraw request আসছে!"
     _rname = _pick("resellerName", "name", "Reseller", "রিসেলার")
-    _rphone = _pick("resellerPhone", "phone", "mobile", "নম্বর")
+    _rphone = _pick("resellerPhone", "resellerNumber", "Reseller নম্বর", "phone", "mobile", "নম্বর")
     _method = _pick("method", "Method", "মেথড")
-    _account = _pick("account", "accountNumber", "sender", "অ্যাকাউন্ট")
+    _account = _pick("account", "accountNumber", "Account", "sender", "Sender নম্বর", "অ্যাকাউন্ট")
     _trxid = _pick("trxId", "transactionId", "TrxID")
-    lines = [title]
-    if _rname or _rphone:
-        lines.append(f"রিসেলার: {_rname} ({_rphone})".strip())
+    lines = [title, ""]
+    if _rname:
+        lines.append(f"Reseller: {_rname}")
+    if _rphone:
+        lines.append(f"Reseller নম্বর: {_rphone}")
     if amount != "":
-        lines.append(f"পরিমাণ: ৳{_money(amount)}")
-    if fee != "":
-        lines.append(f"ফি: ৳{_money(fee)}")
-    if net != "":
-        lines.append(f"নেট পাবেন: ৳{_money(net)}")
+        lines.append(f"Amount: ৳{_money(amount)}")
     if _method or _mtype:
-        lines.append(f"মেথড: {_method} {_mtype}".strip())
+        lines.append(f"Method: {_method} {_mtype}".strip())
     if _account:
-        lines.append(f"অ্যাকাউন্ট: {_account}")
+        lines.append(f"{'Sender নম্বর' if _is_load else 'Account'}: {_account}")
     if _trxid:
         lines.append(f"TrxID: {_trxid}")
-    if _note:
-        lines.append(f"নোট: {_note}")
     if _rid and _rtype in ("load", "topup", "withdraw"):
         _short = "l" if _rtype in ("load", "topup") else "w"
         lines.append(f"অ্যাডমিনে দেখুন: {SITE_API_URL}/{_short}/{_rid}")
