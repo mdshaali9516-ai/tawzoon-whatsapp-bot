@@ -660,17 +660,18 @@ def _handle_owner_accept(sender, text):
         send_message(OWNER_WHATSAPP,
             f"✅ {name} ({phone}) আগেই approve করা আছে।")
         return True
-    _welcome_ok = send_template("880" + phone[1:], "tawzoon_welcome", "bn", [name or "ভাই"])
-    if not _welcome_ok:
-        _welcome_ok = send_message("880" + phone[1:],
-            f"আসসালামু আলাইকুম {name}। স্বাগতম TawZoon-এ! 🎉\n"
-            "আপনার reseller account accept হয়েছে। এখন থেকে সুন্দরভাবে "
-            "কাজ করতে পারবেন।\n\n"
-            "Apps download করছেন কিনা অবশ্যই আমাদেরকে জানাবেন।\n"
-            "Download: https://tawzoon.ai.studio/download\n"
-            "Website: https://tawzoon.ai.studio/\n\n"
-            "আমাদের channel/group-এ add হয়ে থাকেন, product marketing-এর "
-            f"জন্য এখানে product দেওয়া হয়:\n{CHANNEL_LINK}")
+    _welcome_ok = send_message("880" + phone[1:],
+        f"আসসালামু আলাইকুম {name} 🌿\n\n"
+        "🎉 *অভিনন্দন!*\n"
+        "আপনার *TAWZOON* reseller account approve হইছে।\n\n"
+        "এখন থেকে আপনি কাজ শুরু করতে পারবেন।\n\n"
+        "📱 *App Download*\n"
+        "https://tawzoon.ai.studio/download\n\n"
+        "🌐 *Website*\n"
+        "https://tawzoon.ai.studio/\n\n"
+        "📢 *WhatsApp Channel*\n"
+        "https://whatsapp.com/channel/0029Vb9dGzLFSAtAPMl13C2C\n\n"
+        "কোনো সমস্যা হলে এখানেই message করুন।")
     if _welcome_ok and isinstance(_welcome_ok, str):
         _PENDING_WELCOME[_welcome_ok] = {"name": name, "phone": phone}
         send_message(OWNER_WHATSAPP,
